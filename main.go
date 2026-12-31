@@ -80,6 +80,7 @@ func main() {
 		},
 	})
 	configureWindowsAppIdentity()
+	app.RegisterService(application.NewService(service.NewUpdateService(app, chatService)))
 	app.RegisterService(application.NewService(service.NewImageViewerService(app, chatService)))
 	app.RegisterService(application.NewService(service.NewSharedDriveWindowService(app, chatService)))
 	// PreviewStreamService serves media through its loopback HTTP listener.
