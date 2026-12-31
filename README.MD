@@ -8,8 +8,17 @@ FlyQPro 是一款面向桌面端的局域网点对点聊天与文件共享工具
 
 请前往 [GitHub Releases](https://github.com/gzdzh-cn/FLYQPro/releases/latest) 下载最新版本。
 
-- [Apple Silicon ARM64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/%E9%A3%9E%E7%A7%8BPro-macos-arm64.dmg)
-- [Intel x86_64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/%E9%A3%9E%E7%A7%8BPro-macos-x86_64.dmg)
+- [Apple Silicon ARM64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-arm64.dmg)
+- [Intel x86_64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-x86_64.dmg)
+- [Windows x64 安装程序](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-amd64-installer.exe)
+
+### 从旧版升级
+
+v0.1.2 及更早版本请先退出飞秋，手动覆盖安装一次 [v0.1.3](https://github.com/gzdzh-cn/FLYQPro/releases/tag/v0.1.3) 或更新版本。不要删除应用数据目录。Mac 版采用本地 ad hoc 签名，尚未经过 Apple 公证。Windows 版尚未做 Authenticode 签名。
+
+在“设置 → 关于”可手动检查更新，或关闭每天一次的自动检查。检查和下载会访问 GitHub，聊天记录和附件保存在本地。纯局域网环境可关闭自动检查，离线时仍可聊天和传输文件。
+
+确认下载后，客户端验证 Ed25519 清单签名以及安装包的 SHA-256。安装前请保存草稿并完成文件传输。Mac 会备份旧应用并尝试重新启动，若无写入权限则提示手动安装。Windows 会打开安装向导。
 
 ## 技术栈概览
 
@@ -58,6 +67,12 @@ FlyQPro 适合在以下场景中使用：
 ![设置](docs/images/亮色-4-设置.webp)
 
 ## 功能一览
+
+### 粘贴图片与复制消息
+
+将截图、复制的图片或在访达、资源管理器中选中的多张图片文件粘贴到输入框（Mac 用 Command + V，Windows 用 Ctrl + V）。可以移除预览或补充文字，再点击发送。支持 PNG、JPEG、GIF 和 WebP，单张上限 100 MiB。右键已完成传输的图片可以复制像素，需要保留动图或原始文件时请用“另存为”。
+
+在聊天底部时，图片接收完成或输入区变高后会自动跟随。上翻后暂停跟随，可点击新消息提示回到底部。
 
 ### 1. 局域网发现与好友管理
 
