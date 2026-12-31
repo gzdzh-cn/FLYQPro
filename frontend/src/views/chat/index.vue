@@ -65,7 +65,7 @@
           <a-button type="text" aria-label="好友资料" title="好友资料" @pointerdown.prevent.stop="togglePeerInfo" @keydown.enter.space.prevent="togglePeerInfo"><icon-more /></a-button>
         </header>
         <div v-if="fileDropIndicatorVisible" class="conversation-file-drop-indicator" aria-hidden="true"><div class="conversation-file-drop-card"><span class="conversation-file-drop-icon">↓</span><strong>松开以添加文件</strong><small>文件会加入输入框，不会立即发送</small></div></div>
-        <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll(); closeAllContextMenus()" @wheel.passive="onTimelineWheel" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
+        <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll" @wheel.passive="onTimelineWheel" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
           <div ref="timeline" class="message-timeline">
           <div v-if="!activeMessages.length" class="conversation-empty"><div class="empty-icon">✦</div><h3>开始聊天</h3><p>向 <span class="nickname-ellipsis-inline">{{ activePeer.remark || activePeer.nickname }}</span> 发送第一条消息</p></div>
           <div v-for="message in activeMessages" v-memo="[selectionMode, message.messageId, message.kind, message.senderDeviceId, message.createdAt, message.content, message.quoteContent, message.status, message.isFavorite, message.attachmentId, message.attachmentMime, message.attachmentStatus, message.attachmentPath, message.attachmentThumbnail, message.attachmentSize, message.attachmentName, messagePreviews[message.messageId], selectedMessageIds.has(message.messageId), expandedMessageIds.has(message.messageId), transferProgressFor(message)?.phase, transferProgressFor(message)?.transferred, transferProgressFor(message)?.speed, transferProgressFor(message)?.metricSeq, transferProgressFor(message)?.elapsedMs, transferProgressFor(message)?.etaSeconds, transferProgressFor(message)?.fileSize, visualProgressPercent(message), attachmentActionBusy(message), activePeer?.deviceId, activePeer?.nickname, activePeer?.avatarData, store.profile.nickname, store.profile.avatarData]" :key="message.messageId" :data-message-id="message.messageId" class="message-line" :class="{ mine: message.senderDeviceId === deviceInfo?.deviceId, 'is-selected': selectedMessageIds.has(message.messageId), 'selection-active': selectionMode }" @pointerdown.stop="beginDragSelection($event, message)" @pointermove="updateDragSelection" @pointerup="finishDragSelection" @pointercancel="cancelDragSelection" @lostpointercapture="finishDragSelection" @click="handleMessageClick($event, message)">
@@ -1840,6 +1840,7 @@ function handleContextMenuKeydown(event: KeyboardEvent) {
 function canOpenMessageMenu(message: ChatMessage): boolean {
   return true
 }
+let menuScrollTop = 0
 function openMessageMenu(event: MouseEvent, message: ChatMessage) {
   if (!canOpenMessageMenu(message)) {
     closeAllContextMenus()
@@ -1849,6 +1850,7 @@ function openMessageMenu(event: MouseEvent, message: ChatMessage) {
   closeContactMenu()
   closeDeleteConfirm()
   closePeerInfo()
+  menuScrollTop = messageScroll.value?.scrollTop ?? 0
   messageMenu.message = message
   messageMenu.x = Math.max(8, Math.min(event.clientX, window.innerWidth - 198))
   messageMenu.y = Math.max(8, Math.min(event.clientY, window.innerHeight - 308))
@@ -2404,6 +2406,7 @@ function markActiveRead() { if (!conversationVisible.value || !activePeer.value)
 function onMessageScroll() {
   const el = messageScroll.value
   if (!el?.clientHeight) return
+  if (!messageMenu.visible || Math.abs(el.scrollTop - menuScrollTop) > 1) closeAllContextMenus()
   const gap = el.scrollHeight - el.scrollTop - el.clientHeight
   const movedUp = el.scrollTop < previousTop - 1
   previousTop = el.scrollTop
