@@ -330,6 +330,7 @@ import FavoritesPage from '../favorites/index.vue'
 import SharedDrivePage from '../shared-drive/index.vue'
 import type { AttachmentDetails, FriendRequest, Message as ChatMessage, Peer } from '@/store/modules/chat/types'
 
+import { notificationAudio } from '@/utils/notification-audio'
 const store = useChatStore()
 type AppSection = 'friends' | 'discover' | 'favorites' | 'shared' | 'settings'
 const section = ref<AppSection>('friends')
@@ -458,9 +459,9 @@ const forwardSources = ref<ChatMessage[]>([])
 const forwardTargetIds = ref<string[]>([])
 const forwardMode = ref<'individual' | 'merged'>('individual')
 let resizeState: { kind: 'friends' | 'discover' | 'composer'; startX: number; startY: number; startValue: number } | undefined
-let notificationAudio: AudioContext | undefined
-let audioUnlocked = false
-let pendingNotificationTone = false
+const tone = notificationAudio()
+const unlockNotificationAudio = tone.unlock
+const playNotificationTone = tone.play
 let cancelNativeDrop: (() => void) | undefined
 let handleBrowserDrop: ((event: Event) => void) | undefined
 let handleFileDragState: ((event: Event) => void) | undefined
@@ -1086,55 +1087,10 @@ async function openImage(message: any) {
     Message.error(error?.message || '打开图片查看器失败')
   }
 }
-function unlockNotificationAudio() {
-  if (audioUnlocked) return
-  try {
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext
-    if (!AudioContextClass) return
-    notificationAudio = notificationAudio || new AudioContextClass()
-    void notificationAudio.resume()
-    audioUnlocked = true
-    if (pendingNotificationTone) {
-      pendingNotificationTone = false
-      playNotificationTone()
-    }
-  } catch { /* browser audio may be unavailable */ }
-}
-function playNotificationTone() {
-  if (!audioUnlocked || !notificationAudio) {
-    pendingNotificationTone = true
-    return
-  }
-  try {
-    const context = notificationAudio
-    const play = () => {
-      const now = context.currentTime
-      const master = context.createGain()
-      master.gain.setValueAtTime(.72, now)
-      master.connect(context.destination)
-      const notes = [{ frequency: 880, start: 0, duration: .18 }, { frequency: 1175, start: .11, duration: .21 }]
-      notes.forEach(({ frequency, start, duration }) => {
-        const oscillator = context.createOscillator()
-        const gain = context.createGain()
-        oscillator.type = 'sine'
-        oscillator.frequency.value = frequency
-        const begins = now + start
-        gain.gain.setValueAtTime(.0001, begins)
-        gain.gain.exponentialRampToValueAtTime(.18, begins + .012)
-        gain.gain.exponentialRampToValueAtTime(.0001, begins + duration)
-        oscillator.connect(gain).connect(master)
-        oscillator.start(begins)
-        oscillator.stop(begins + duration + .01)
-      })
-    }
-    if (context.state === 'suspended') void context.resume().then(play)
-    else play()
-  } catch { /* browser audio may be unavailable */ }
-}
 function updateDesktopForeground() {
   const visible = document.visibilityState === 'visible' && document.hasFocus()
   desktopForeground.value = visible
-  if (visible) pendingNotificationTone = false
+  if (visible) tone.clearPending()
 }
 async function pickFile() {
   if (!activePeerCanSend.value || !activePeer.value) return
@@ -2487,8 +2443,8 @@ onMounted(async () => {
   window.addEventListener('focus', updateDesktopForeground)
   window.addEventListener('blur', updateDesktopForeground)
   window.addEventListener('blur', cancelDragSelection)
-  window.addEventListener('pointerdown', unlockNotificationAudio, { once: true })
-  window.addEventListener('keydown', unlockNotificationAudio, { once: true })
+  window.addEventListener('pointerdown', unlockNotificationAudio)
+  window.addEventListener('keydown', unlockNotificationAudio)
   window.addEventListener('keydown', handleContextMenuKeydown)
   window.addEventListener('pointerdown', closeContextMenusOnPointerDown)
   window.addEventListener('pointerdown', pauseMenuWarmup, { passive: true })
@@ -2512,7 +2468,7 @@ onMounted(async () => {
   await load()
   scheduleMenuWarmup()
 })
-onBeforeUnmount(() => { saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); bottomSettleToken++; document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); void notificationAudio?.close() })
+onBeforeUnmount(() => { saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); bottomSettleToken++; document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
 </script>
 
 <style scoped lang="less">
