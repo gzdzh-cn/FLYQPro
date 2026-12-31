@@ -2,23 +2,38 @@
 
 FlyQPro 是一款面向桌面端的局域网点对点聊天与文件共享工具。它不依赖云端账号和中心服务器，设备在同一个局域网内即可发现彼此、添加好友、发送消息、传输文件以及浏览好友开放的共享目录。
 
-项目仓库：[gzdzh-cn/FLYQPro](https://github.com/gzdzh-cn/FlyQPro)
+| 平台 | 源码仓库 | 正式版下载 |
+| --- | --- | --- |
+| Gitee（推荐） | [gzdzh_cn/flyqpro](https://gitee.com/gzdzh_cn/flyqpro) | [Gitee 发行版](https://gitee.com/gzdzh_cn/flyqpro/releases) |
+| GitHub | [gzdzh-cn/FLYQPro](https://github.com/gzdzh-cn/FLYQPro) | [GitHub Releases](https://github.com/gzdzh-cn/FLYQPro/releases/latest) |
 
-## 下载安装
+## 安装与更新
 
-请前往 [GitHub Releases](https://github.com/gzdzh-cn/FLYQPro/releases/latest) 下载最新版本。
+### 下载安装包
 
-- [Apple Silicon ARM64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-arm64.dmg)
-- [Intel x86_64 版本](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-x86_64.dmg)
-- [Windows x64 安装程序](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-amd64-installer.exe)
+打开 [Gitee 发行版](https://gitee.com/gzdzh_cn/flyqpro/releases)，在最新正式版的附件中选择对应的安装包。也可以通过下表的 GitHub 链接直接下载。
 
-### 从旧版升级
+| 设备 | 安装包文件名 | GitHub 备用下载 |
+| --- | --- | --- |
+| Mac（Apple 芯片） | `FlyQPro-macos-arm64.dmg` | [下载 ARM64 版](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-arm64.dmg) |
+| Mac（Intel 芯片） | `FlyQPro-macos-x86_64.dmg` | [下载 x86_64 版](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-macos-x86_64.dmg) |
+| Windows x64 | `FlyQPro-amd64-installer.exe` | [下载安装程序](https://github.com/gzdzh-cn/FLYQPro/releases/latest/download/FlyQPro-amd64-installer.exe) |
 
-v0.1.3 用户可在“设置 → 关于 → 检查更新”中安装 [v0.1.4](https://github.com/gzdzh-cn/FLYQPro/releases/tag/v0.1.4)。v0.1.2 及更早版本请先退出飞秋，手动覆盖安装一次最新版。不要删除应用数据目录。Mac 版采用本地 ad hoc 签名，尚未经过 Apple 公证。Windows 版尚未做 Authenticode 签名。
+macOS 打开 DMG 后，将飞秋 Pro 拖入“应用程序”。Windows 运行安装程序，按向导完成安装。
 
-在“设置 → 关于”可手动检查更新，或关闭每天一次的自动检查。检查和下载会访问 GitHub，聊天记录和附件保存在本地。纯局域网环境可关闭自动检查，离线时仍可聊天和传输文件。
+### 在线更新
 
-确认下载后，客户端验证 Ed25519 清单签名以及安装包的 SHA-256。安装前请保存草稿并完成文件传输。Mac 会备份旧应用并尝试重新启动，若无写入权限则提示手动安装。Windows 会打开安装向导。
+在 **设置 → 关于 → 检查更新** 中查看新版本和发布说明。默认每 24 小时最多自动检查一次，可在同一页面关闭。检查和下载优先使用 Gitee，连接失败、附件缺失或校验未通过时自动尝试 GitHub。离线时仍可在局域网内聊天和传输文件。
+
+安装前请保存草稿，等待文件传输和附件迁移结束。macOS 会备份并替换应用，然后尝试重启。Windows 会启动安装向导。
+
+### 手动更新
+
+如果没有“检查更新”入口、旧客户端无法连接 GitHub，或自动安装时没有写入权限，请从上方任一发布页下载最新版，退出飞秋 Pro 后覆盖安装。无需卸载旧版，请保留本地应用数据目录，以免丢失聊天记录和设置。
+
+### 安装包校验
+
+在线更新会验证清单的 Ed25519 签名，并核对安装包大小和 SHA-256。手动下载可对照同一版本的 `SHA256SUMS.txt` 检查文件。macOS 版使用 ad hoc 签名，尚未经过 Apple 公证。Windows 安装程序尚未使用 Authenticode 签名，系统可能显示安全提示。
 
 ## 技术栈概览
 

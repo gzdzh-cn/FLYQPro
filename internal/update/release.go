@@ -5,13 +5,10 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	_ "embed"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,17 +18,8 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const source = "https://github.com/gzdzh-cn/FLYQPro/releases/"
-
 //go:embed release.pub
 var publicKey string
-var client = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-	host := req.URL.Hostname()
-	if len(via) > 8 || req.URL.Scheme != "https" || !(host == "github.com" || strings.HasSuffix(host, ".githubusercontent.com")) {
-		return errors.New("不可信的更新地址")
-	}
-	return nil
-}}
 
 type Asset struct {
 	Name   string `json:"name"`
@@ -39,6 +27,8 @@ type Asset struct {
 	SHA256 string `json:"sha256"`
 }
 type Manifest struct {
+	// Selected only after signature verification. Never accepted from JSON.
+	gitee   bool
 	Version string           `json:"version"`
 	Notes   string           `json:"notes"`
 	Assets  map[string]Asset `json:"assets"`
@@ -47,12 +37,16 @@ type Manifest struct {
 func platform() string                       { return runtime.GOOS + "-" + runtime.GOARCH }
 func (m Manifest) Asset() Asset              { return m.Assets[platform()] }
 func (m Manifest) Newer(current string) bool { return semver.Compare("v"+m.Version, "v"+current) > 0 }
+func stableVersion(v string) bool {
+	return semver.IsValid("v"+v) && strings.Count(v, ".") == 2 && !strings.ContainsAny(v, "+-")
+}
+
 func verifyManifest(b, sig, key []byte, platform string) (Manifest, error) {
 	var m Manifest
 	if len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, b, sig) {
 		return m, errors.New("更新清单签名无效")
 	}
-	if json.Unmarshal(b, &m) != nil || !semver.IsValid("v"+m.Version) || strings.Count(m.Version, ".") != 2 || strings.ContainsAny(m.Version, "+-") {
+	if json.Unmarshal(b, &m) != nil || !stableVersion(m.Version) {
 		return Manifest{}, errors.New("更新版本无效")
 	}
 	want := map[string]string{"darwin-arm64": "FlyQPro-macos-arm64.dmg", "darwin-amd64": "FlyQPro-macos-x86_64.dmg", "windows-amd64": "FlyQPro-amd64-installer.exe"}[platform]
@@ -62,44 +56,6 @@ func verifyManifest(b, sig, key []byte, platform string) (Manifest, error) {
 		return Manifest{}, errors.New("当前系统没有兼容的安装包")
 	}
 	return m, nil
-}
-func get(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("无法连接 GitHub: %w", err)
-	}
-	if resp.StatusCode != 200 {
-		resp.Body.Close()
-		return nil, fmt.Errorf("更新服务返回 %d", resp.StatusCode)
-	}
-	return resp.Body, nil
-}
-func Latest(parent context.Context) (Manifest, error) {
-	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-	defer cancel()
-	read := func(name string) ([]byte, error) {
-		r, err := get(ctx, source+"latest/download/"+name)
-		if err != nil {
-			return nil, err
-		}
-		defer r.Close()
-		return io.ReadAll(io.LimitReader(r, 256<<10))
-	}
-	b, err := read("update.json")
-	if err != nil {
-		return Manifest{}, err
-	}
-	s, err := read("update.json.sig")
-	if err != nil {
-		return Manifest{}, err
-	}
-	sig, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(string(s)))
-	pub, _ := base64.StdEncoding.DecodeString(strings.TrimSpace(publicKey))
-	return verifyManifest(b, sig, pub, platform())
 }
 func (a Asset) Check(path string) error {
 	f, err := os.Open(path)
@@ -115,16 +71,6 @@ func (a Asset) Check(path string) error {
 	return nil
 }
 
-// Only signed filenames from the platform allowlist reach this function.
-func (m Manifest) Download(ctx context.Context, dir string, progress func(int64)) (string, error) {
-	a := m.Asset()
-	r, err := get(ctx, source+"download/v"+m.Version+"/"+a.Name)
-	if err != nil {
-		return "", err
-	}
-	defer r.Close()
-	return a.save(ctx, r, dir, progress)
-}
 func (a Asset) save(ctx context.Context, r io.Reader, dir string, progress func(int64)) (string, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "", err
