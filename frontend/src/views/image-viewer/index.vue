@@ -45,7 +45,7 @@
       <div v-else-if="thumbnailPending" class="image-viewer-state"><icon-loading /><span>正在生成缩略图</span></div>
       <div v-else-if="error && !thumbnailSource" class="image-viewer-state error"><icon-close-circle /><strong>{{ error }}</strong></div>
       <div v-else-if="originalLoading" class="image-viewer-quality"><icon-loading />正在加载高清原图</div>
-      <div v-if="error && thumbnailSource" class="image-viewer-quality error">高清原图暂时无法读取，当前显示缩略图</div>
+      <div v-if="error && thumbnailSource" class="image-viewer-quality error">{{ error }}，当前显示缩略图</div>
       <div v-else-if="!isSharedPreview && !imageMessages.length" class="image-viewer-state"><icon-close-circle /><strong>没有可预览的图片</strong></div>
     </section>
   </main>
@@ -101,7 +101,7 @@ const offset = ref({ x: 0, y: 0 })
 const isDark = ref(false)
 const isMac = /Macintosh|Mac OS X|MacIntel/i.test(`${navigator.platform || ''} ${navigator.userAgent || ''}`)
 const isWindows = /Win32|Windows/i.test(`${navigator.platform || ''} ${navigator.userAgent || ''}`)
-const cache = new Map<string, { source: string; type: 'thumbnail' | 'original' }>()
+const cache = new Map<string, string>()
 const imageMessages = computed(() => messages.value.filter((message) => message.kind === 'file' && message.attachmentId && isImageMessage(message)))
 const currentMessage = computed(() => imageMessages.value[currentIndex.value])
 const sharedCurrentEntry = computed(() => sharedEntries.value[currentIndex.value])
@@ -246,31 +246,19 @@ function handleOriginalLoad() {
 function handleOriginalError() {
   originalReady.value = false
   originalLoading.value = false
-  if (thumbnailSource.value) error.value = '高清原图暂时无法读取，当前显示缩略图'
-  else error.value = '本地原图不存在'
+  error.value = '高清原图暂时无法读取'
 }
 
 async function thumbnailFor(message: any, token: number) {
   const cacheKey = `${message.attachmentId}:thumbnail`
   const cached = cache.get(cacheKey)
-  if (cached) return cached.source
+  if (cached) return cached
   let sourceValue = thumbnailDataURL(message)
   if (!sourceValue) {
     try { sourceValue = await ChatService.GetAttachmentThumbnail(message.attachmentId) } catch { sourceValue = '' }
   }
   if (token !== loadToken) return ''
-  if (sourceValue) cache.set(cacheKey, { source: sourceValue, type: 'thumbnail' })
-  return sourceValue
-}
-
-async function originalFor(message: any, token: number) {
-  const cacheKey = `${message.attachmentId}:original`
-  const cached = cache.get(cacheKey)
-  if (cached) return cached.source
-  let sourceValue = ''
-  try { sourceValue = await PreviewStreamService.CreateAttachmentPreviewURL(message.attachmentId) } catch { sourceValue = '' }
-  if (token !== loadToken) return ''
-  if (sourceValue) cache.set(cacheKey, { source: sourceValue, type: 'original' })
+  if (sourceValue) cache.set(cacheKey, sourceValue)
   return sourceValue
 }
 
@@ -524,12 +512,15 @@ async function loadCurrent() {
     if (token !== loadToken) return
     originalLoading.value = true
     try {
-      const original = await originalFor(message, token)
+      // Recheck the local file even when an adjacent image has a cached thumbnail.
+      const original = await PreviewStreamService.CreateAttachmentPreviewURL(message.attachmentId)
       if (token !== loadToken) return
       if (original) originalSource.value = original
-      else if (!thumbnail) error.value = '本地原图不存在'
-    } catch {
-      if (token === loadToken && !thumbnail) error.value = '本地原图不存在'
+      else error.value = '高清原图暂时无法读取'
+    } catch (reason: unknown) {
+      if (token !== loadToken) return
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      error.value = /不存在|尚未保存在本机/.test(detail) ? '本地原图文件不存在' : '高清原图暂时无法读取'
     } finally {
       if (token === loadToken) originalLoading.value = false
     }

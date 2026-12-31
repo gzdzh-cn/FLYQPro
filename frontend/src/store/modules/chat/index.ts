@@ -3,6 +3,7 @@ import type { AttachmentMigrationProgress, Conversation, FriendRequest, Message,
 
 const requestInProgress = new Set(['queued', 'sent', 'pending'])
 const terminalTransferPhases = new Set(['completed', 'canceled', 'cancelled', 'rejected', 'failed'])
+const terminalAttachmentStatuses = new Set([...terminalTransferPhases, 'sent', 'saved'])
 const persistenceTransferPhases = new Set(['writing', 'durability_sync', 'checkpoint_persist', 'ack_emit'])
 const lifecycleTransferPhases = new Set(['queued', 'resuming', 'retrying', 'waiting_network', 'paused', 'paused_local', 'paused_peer', 'paused_network_unstable', 'completed', 'canceled', 'cancelled', 'rejected', 'failed'])
 
@@ -274,15 +275,19 @@ export const useChatStore = defineStore('chat', {
         }
         return
       }
-      if (name === 'chat:attachment' && !value?.conversationId) {
-        Object.values(this.messages).forEach((list) => list.forEach((item) => {
-          if (item.attachmentId === value.attachmentId) {
-            const terminal = this.transferHistory[item.attachmentId]
-            if (terminal && isTerminalTransfer(terminal) && !['completed', 'canceled', 'cancelled', 'rejected', 'failed'].includes(value.status)) return
-            item.attachmentStatus = value.status
-            if (value.localPath) item.attachmentPath = value.localPath
-          }
-        }))
+      // A compact attachment event carries localPath/status, even if it also
+      // includes a conversation ID. The path can arrive after 100% progress.
+      if (name === 'chat:attachment' && value?.attachmentId && value.status && !value.kind) {
+        const lists = value.conversationId ? [this.messages[value.conversationId] || []] : Object.values(this.messages)
+        const terminal = this.transferHistory[value.attachmentId]
+        if (terminal && isTerminalTransfer(terminal) && !terminalAttachmentStatuses.has(value.status)) return
+        for (const list of lists) {
+          const item = list.find(message => message.attachmentId === value.attachmentId)
+          if (!item) continue
+          if (value.conversationId) item.status = value.status
+          item.attachmentStatus = value.status
+          if (value.localPath) item.attachmentPath = value.localPath
+        }
         return
       }
       if (name === 'chat:attachment-migration') {
@@ -327,7 +332,7 @@ export const useChatStore = defineStore('chat', {
           const previous = next[index]
           const terminal = previous.attachmentId ? this.transferHistory[previous.attachmentId] : undefined
           const incomingStatus = value.attachmentStatus || value.status
-          if (terminal && isTerminalTransfer(terminal) && !['completed', 'canceled', 'cancelled', 'rejected', 'failed', 'sent', 'saved'].includes(incomingStatus)) {
+          if (terminal && isTerminalTransfer(terminal) && !terminalAttachmentStatuses.has(incomingStatus)) {
             return
           }
           // Completion/status events can arrive after the asynchronous image

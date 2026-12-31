@@ -68,7 +68,7 @@
         <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll" @wheel.passive="onTimelineWheel" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
           <div ref="timeline" class="message-timeline">
           <div v-if="!activeMessages.length" class="conversation-empty"><div class="empty-icon">✦</div><h3>开始聊天</h3><p>向 <span class="nickname-ellipsis-inline">{{ activePeer.remark || activePeer.nickname }}</span> 发送第一条消息</p></div>
-          <div v-for="message in activeMessages" v-memo="[selectionMode, message.messageId, message.kind, message.senderDeviceId, message.createdAt, message.content, message.quoteContent, message.status, message.isFavorite, message.attachmentId, message.attachmentMime, message.attachmentStatus, message.attachmentPath, message.attachmentThumbnail, message.attachmentSize, message.attachmentName, messagePreviews[message.messageId], selectedMessageIds.has(message.messageId), expandedMessageIds.has(message.messageId), transferProgressFor(message)?.phase, transferProgressFor(message)?.transferred, transferProgressFor(message)?.speed, transferProgressFor(message)?.metricSeq, transferProgressFor(message)?.elapsedMs, transferProgressFor(message)?.etaSeconds, transferProgressFor(message)?.fileSize, visualProgressPercent(message), attachmentActionBusy(message), activePeer?.deviceId, activePeer?.nickname, activePeer?.avatarData, store.profile.nickname, store.profile.avatarData]" :key="message.messageId" :data-message-id="message.messageId" class="message-line" :class="{ mine: message.senderDeviceId === deviceInfo?.deviceId, 'is-selected': selectedMessageIds.has(message.messageId), 'selection-active': selectionMode }" @pointerdown.stop="beginDragSelection($event, message)" @pointermove="updateDragSelection" @pointerup="finishDragSelection" @pointercancel="cancelDragSelection" @lostpointercapture="finishDragSelection" @click="handleMessageClick($event, message)">
+          <div v-for="message in activeMessages" v-memo="[selectionMode, message.messageId, message.kind, message.senderDeviceId, message.createdAt, message.content, message.quoteContent, message.status, message.isFavorite, message.attachmentId, message.attachmentMime, message.attachmentStatus, message.attachmentPath, message.attachmentThumbnail, message.attachmentSize, message.attachmentName, messagePreviews[message.messageId], selectedMessageIds.has(message.messageId), expandedMessageIds.has(message.messageId), transferProgressFor(message)?.phase, transferProgressFor(message)?.transferred, transferProgressFor(message)?.speed, transferProgressFor(message)?.metricSeq, transferProgressFor(message)?.elapsedMs, transferProgressFor(message)?.etaSeconds, transferProgressFor(message)?.fileSize, visualProgressPercent(message), attachmentActionBusy(message), activePeer?.deviceId, activePeer?.nickname, activePeer?.avatarData, store.profile.nickname, store.profile.avatarData]" :key="message.messageId" :data-message-id="message.messageId" class="message-line" :class="{ mine: message.senderDeviceId === deviceInfo?.deviceId, 'is-selected': selectedMessageIds.has(message.messageId), 'selection-active': selectionMode }" @pointerdown.stop="beginDragSelection($event, message)" @lostpointercapture="finishDragSelection" @click.capture="suppressDragClick" @click="handleMessageClick(message)">
             <button v-if="selectionMode" type="button" class="message-select-toggle" :class="{ checked: selectedMessageIds.has(message.messageId) }" :aria-pressed="selectedMessageIds.has(message.messageId)" :aria-label="selectedMessageIds.has(message.messageId) ? '取消选择消息' : '选择消息'" @click.stop="toggleMessageSelection(message)"><span /></button>
             <button v-if="message.senderDeviceId !== deviceInfo?.deviceId" type="button" class="avatar message-avatar avatar-button" :style="avatarStyle(activePeer.nickname, activePeer.avatarData)" aria-label="查看好友资料" title="查看好友资料" @click.stop="openPeerInfo">{{ activePeer.avatarData ? '' : initials(activePeer.nickname) }}</button>
             <button v-if="message.senderDeviceId === deviceInfo?.deviceId && (message.kind === 'file' || message.kind === 'text') && message.status === 'failed'" type="button" class="message-retry" :disabled="retryingMessages[message.messageId]" aria-label="重发消息" title="发送失败，点击重发" @click.stop="retryMessage(message)">!</button>
@@ -76,7 +76,8 @@
               <div v-if="message.quoteContent" class="message-quote">{{ message.quoteContent }}</div>
               <template v-if="message.kind === 'file'">
                 <template v-if="isImageMessage(message)">
-                  <div class="image-message" :class="{ 'is-transferring': imageTransferActive(message) }" role="button" tabindex="0" :aria-busy="imageTransferActive(message)" @click.stop="selectionMode ? toggleMessageSelection(message) : openImage(message)" @dblclick.stop.prevent="selectionMode ? toggleMessageSelection(message) : openImage(message)" @keydown.enter.space.prevent="selectionMode ? toggleMessageSelection(message) : openImage(message)">
+                  <div class="image-message" :class="{ 'is-transferring': imageTransferActive(message) }" role="button" tabindex="0" :aria-busy="imageTransferActive(message)" aria-label="打开图片"
+                    @click.stop="activateImage($event, message)" @keydown.enter.space.self.prevent.stop="activateImage($event, message)">
                     <img @load="correctBottom" @error="correctBottom" v-if="messagePreviews[message.messageId]" :src="messagePreviews[message.messageId]" />
                     <span v-else class="image-pending-placeholder">图片 {{ message.attachmentName || message.content }}</span>
                     <div v-if="imageTransferActive(message)" class="image-transfer-mask" :class="{ 'is-paused': attachmentIsPaused(message) }"><span class="image-progress-ring" :style="imageProgressRingStyle(message)"><strong>{{ transferProgressPercent(message) }}%</strong></span><span class="image-transfer-status">{{ transferProgressLabel(message) }}</span><span class="image-transfer-actions"><button type="button" class="image-transfer-details" @click.stop.prevent="showAttachmentDetails(message)">详情</button><a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button><a-button class="image-transfer-cancel" size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></span></div>
@@ -102,14 +103,22 @@
                   <div v-if="attachmentAwaitingAcceptance(message)" class="attachment-pending"><span class="attachment-pending-actions"><button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button><a-button size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></span></div>
                 </template>
                 <div v-if="transferProgressVisible(message) && !isImageMessage(message)" class="transfer-progress" :class="{ 'is-awaiting': transferProgressFor(message)?.phase === 'awaiting_acceptance', 'is-paused': attachmentIsPaused(message), 'is-terminal': transferIsTerminal(message) }"><div class="transfer-progress-head"><span class="transfer-progress-speed">{{ transferIsTerminal(message) ? transferProgressLabel(message) : transferSpeedLabel(message) }}</span><span class="transfer-progress-actions"><button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button><template v-if="!transferIsTerminal(message)"><a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button><a-button size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></template></span></div><div class="transfer-progress-track"><i :style="{ width: `${visualProgressPercent(message)}%` }" /></div><div class="transfer-progress-foot"><span>{{ transferIsTerminal(message) ? `最终进度 ${transferProgressPercent(message)}% · ${transferSpeedLabel(message)}` : `已用时间 ${transferElapsedLabel(message)}` }}</span><span>{{ transferIsTerminal(message) ? `已用时间 ${transferElapsedLabel(message)}` : `剩余 ${transferEtaLabel(message)}` }}</span></div></div>
-                <div v-if="attachmentCompletedLocal(message)" class="attachment-complete-actions"><button type="button" @click.stop="isImageMessage(message) ? openImage(message) : openAttachment(message)">打开</button><button type="button" @click.stop="revealAttachment(message)">打开文件夹</button><button type="button" @click.stop.prevent="showAttachmentDetails(message)">详情</button></div>
+                <div v-if="attachmentCompletedLocal(message)" class="attachment-complete-actions">
+                  <button v-if="isImageMessage(message)" type="button" @click.stop="copyImageMessage(message)">复制</button>
+                  <button type="button" @click.stop="isImageMessage(message) ? activateImage($event, message) : openAttachment(message)">打开</button>
+                  <button type="button" @click.stop="revealAttachment(message)">打开文件夹</button>
+                  <button type="button" @click.stop.prevent="showAttachmentDetails(message)">详情</button>
+                </div>
                 <div v-if="transferDetailsActionVisible(message)" class="attachment-transfer-details-action"><button type="button" @click.stop.prevent="showAttachmentDetails(message)">详情</button></div>
               </template>
               <template v-else>
                 <div class="message-text">{{ expandedMessageIds.has(message.messageId) ? message.content : collapsedMessageText(message.content) }}</div>
                 <button v-if="messageTextNeedsCollapse(message.content)" type="button" class="message-expand" :aria-expanded="expandedMessageIds.has(message.messageId)" @click.stop="toggleMessageExpanded(message.messageId)">{{ expandedMessageIds.has(message.messageId) ? '收起' : '展开' }}</button>
               </template>
-              <small>{{ formatTime(message.createdAt) }}<template v-if="messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) && (message.kind === 'file' || message.senderDeviceId === deviceInfo?.deviceId)"> <span class="message-status" :class="{ rejected: (message.attachmentStatus || message.status) === 'rejected' }">{{ messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) }}</span></template></small>
+              <div class="message-footer">
+                <button v-if="message.kind === 'text'" type="button" class="message-copy" @click.stop="copyTextMessage(message)">复制</button>
+                <small>{{ formatTime(message.createdAt) }}<template v-if="messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) && (message.kind === 'file' || message.senderDeviceId === deviceInfo?.deviceId)"> <span class="message-status" :class="{ rejected: (message.attachmentStatus || message.status) === 'rejected' }">{{ messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) }}</span></template></small>
+              </div>
             </div>
             <div v-if="message.senderDeviceId === deviceInfo?.deviceId" class="avatar message-avatar" :style="avatarStyle(store.profile.nickname, store.profile.avatarData)">{{ store.profile.avatarData ? '' : initials(store.profile.nickname) }}</div>
           </div>
@@ -1170,6 +1179,12 @@ async function loadMessagePreview(message: any) {
     if (activePeer.value?.deviceId === peerDeviceId) correctBottom()
   } catch { /* pending remote image; clicking the image retries */ }
 }
+function activateImage(event: MouseEvent | KeyboardEvent, message: ChatMessage) {
+  // A double-click already delivered its first click. Never activate twice.
+  if (event.detail > 1 || ('repeat' in event && event.repeat)) return
+  if (selectionMode.value) toggleMessageSelection(message)
+  else void openImage(message)
+}
 async function openImage(message: any) {
   closeMessageMenu()
   if (!message?.conversationId || !message?.messageId) {
@@ -2133,7 +2148,9 @@ function startDragAutoScroll() {
   dragAutoScrollFrame = requestAnimationFrame(tick)
 }
 function beginDragSelection(event: PointerEvent, message: any) {
-  if (event.button !== 0 || event.pointerType !== 'mouse' || dragSelectionBlockedTarget(event.target)) return
+  if (event.button !== 0 || event.pointerType !== 'mouse') return
+  suppressNextMessageClick.value = false
+  if (dragSelectionBlockedTarget(event.target)) return
   cancelAutoScroll()
   markActiveRead()
   dragSelectStarted.value = true
@@ -2147,10 +2164,18 @@ function beginDragSelection(event: PointerEvent, message: any) {
   dragSelectLastY.value = event.clientY
   dragSelectPointerId.value = event.pointerId
   dragSelectElement.value = event.currentTarget instanceof HTMLElement ? event.currentTarget : undefined
-  dragSelectElement.value?.setPointerCapture(event.pointerId)
+  // Capturing here retargets ordinary image clicks to the row. Track the
+  // pending gesture across rows and only capture after a real range drag.
+  window.addEventListener('pointermove', updateDragSelection, true)
+  window.addEventListener('pointerup', finishDragSelection, true)
+  window.addEventListener('pointercancel', cancelPointerSelection, true)
+}
+function cancelPointerSelection(event: PointerEvent) {
+  if (event.pointerId === dragSelectPointerId.value) cancelDragSelection()
 }
 function updateDragSelection(event: PointerEvent) {
   if (!dragSelectStarted.value || dragSelectPointerId.value !== event.pointerId) return
+  if (!(event.buttons & 1)) return cancelDragSelection()
   dragSelectLastX.value = event.clientX
   dragSelectLastY.value = event.clientY
   if (!dragSelectActive.value) {
@@ -2181,22 +2206,12 @@ function finishDragSelection(event?: PointerEvent) {
     window.clearTimeout(suppressMessageClickTimer)
     suppressMessageClickTimer = window.setTimeout(() => { suppressNextMessageClick.value = false; suppressMessageClickTimer = 0 }, 250)
   }
-  const element = dragSelectElement.value
-  if (element && dragSelectPointerId.value !== null && element.hasPointerCapture(dragSelectPointerId.value)) element.releasePointerCapture(dragSelectPointerId.value)
-  stopDragAutoScroll()
-  dragSelectActive.value = false
-  dragSelectStarted.value = false
-  dragSelectAnchorId.value = ''
-  dragSelectCurrentId.value = ''
-  dragSelectPointerId.value = null
-  dragSelectElement.value = undefined
+  cancelDragSelection()
 }
 function cancelDragSelection() {
-  if (!dragSelectStarted.value) {
-    stopDragAutoScroll()
-    dragSelectActive.value = false
-    return
-  }
+  window.removeEventListener('pointermove', updateDragSelection, true)
+  window.removeEventListener('pointerup', finishDragSelection, true)
+  window.removeEventListener('pointercancel', cancelPointerSelection, true)
   const element = dragSelectElement.value
   if (element && dragSelectPointerId.value !== null && element.hasPointerCapture(dragSelectPointerId.value)) element.releasePointerCapture(dragSelectPointerId.value)
   stopDragAutoScroll()
@@ -2207,14 +2222,16 @@ function cancelDragSelection() {
   dragSelectPointerId.value = null
   dragSelectElement.value = undefined
 }
-function handleMessageClick(event: MouseEvent, message: any) {
+function suppressDragClick(event: MouseEvent) {
   if (suppressNextMessageClick.value) {
     suppressNextMessageClick.value = false
     window.clearTimeout(suppressMessageClickTimer)
     suppressMessageClickTimer = 0
     event.preventDefault()
-    return
+    event.stopPropagation()
   }
+}
+function handleMessageClick(message: ChatMessage) {
   if (selectionMode.value) toggleMessageSelection(message)
 }
 function toggleMessageSelection(message: any) {
@@ -2653,7 +2670,13 @@ onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActive
 .message-bubble { position: relative; }
 .message-quote { margin: -2px 0 8px; padding: 5px 8px; border-left: 3px solid color-mix(in srgb, var(--accent) 56%, transparent); color: var(--text); background: color-mix(in srgb, var(--accent) 7%, transparent); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-app .message-line.mine .message-quote { border-left-color: color-mix(in srgb, var(--message-outgoing-text) 72%, transparent); color: var(--message-outgoing-text); background: rgba(255, 255, 255, .12); }
-.attachment-complete-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(128, 145, 180, .18); }
+.message-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; margin-top: 5px; white-space: normal; }
+.message-bubble .message-footer small { margin: 0 0 0 auto; text-align: right; }
+.message-copy { color: inherit; background: transparent; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: 4px; font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; opacity: .85; }
+.message-copy:hover, .message-copy:focus-visible { opacity: 1; background: rgba(128, 145, 180, .18); }
+.message-copy:focus-visible, .attachment-complete-actions button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.attachment-complete-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(128, 145, 180, .18); }
+.attachment-complete-actions button { white-space: nowrap; }
 .attachment-complete-actions button, .message-context-menu button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 4px 7px; border-radius: 5px; }
 .attachment-complete-actions button:hover, .message-context-menu button:hover { background: rgba(55, 103, 232, .12); }
 .message-context-menu, .peer-context-menu { position: fixed; z-index: 9999; min-width: 150px; padding: 6px; display: flex; flex-direction: column; opacity: 1; pointer-events: auto; background: var(--surface-1); color: var(--text); border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 12px 30px rgba(20, 30, 60, .28); }
