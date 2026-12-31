@@ -65,7 +65,8 @@
           <a-button type="text" aria-label="好友资料" title="好友资料" @pointerdown.prevent.stop="togglePeerInfo" @keydown.enter.space.prevent="togglePeerInfo"><icon-more /></a-button>
         </header>
         <div v-if="fileDropIndicatorVisible" class="conversation-file-drop-indicator" aria-hidden="true"><div class="conversation-file-drop-card"><span class="conversation-file-drop-icon">↓</span><strong>松开以添加文件</strong><small>文件会加入输入框，不会立即发送</small></div></div>
-        <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll(); closeAllContextMenus()" @wheel="cancelAutoScroll" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
+        <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll(); closeAllContextMenus()" @wheel.passive="onTimelineWheel" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
+          <div ref="timeline" class="message-timeline">
           <div v-if="!activeMessages.length" class="conversation-empty"><div class="empty-icon">✦</div><h3>开始聊天</h3><p>向 <span class="nickname-ellipsis-inline">{{ activePeer.remark || activePeer.nickname }}</span> 发送第一条消息</p></div>
           <div v-for="message in activeMessages" v-memo="[selectionMode, message.messageId, message.kind, message.senderDeviceId, message.createdAt, message.content, message.quoteContent, message.status, message.isFavorite, message.attachmentId, message.attachmentMime, message.attachmentStatus, message.attachmentPath, message.attachmentThumbnail, message.attachmentSize, message.attachmentName, messagePreviews[message.messageId], selectedMessageIds.has(message.messageId), expandedMessageIds.has(message.messageId), transferProgressFor(message)?.phase, transferProgressFor(message)?.transferred, transferProgressFor(message)?.speed, transferProgressFor(message)?.metricSeq, transferProgressFor(message)?.elapsedMs, transferProgressFor(message)?.etaSeconds, transferProgressFor(message)?.fileSize, visualProgressPercent(message), attachmentActionBusy(message), activePeer?.deviceId, activePeer?.nickname, activePeer?.avatarData, store.profile.nickname, store.profile.avatarData]" :key="message.messageId" :data-message-id="message.messageId" class="message-line" :class="{ mine: message.senderDeviceId === deviceInfo?.deviceId, 'is-selected': selectedMessageIds.has(message.messageId), 'selection-active': selectionMode }" @pointerdown.stop="beginDragSelection($event, message)" @pointermove="updateDragSelection" @pointerup="finishDragSelection" @pointercancel="cancelDragSelection" @lostpointercapture="finishDragSelection" @click="handleMessageClick($event, message)">
             <button v-if="selectionMode" type="button" class="message-select-toggle" :class="{ checked: selectedMessageIds.has(message.messageId) }" :aria-pressed="selectedMessageIds.has(message.messageId)" :aria-label="selectedMessageIds.has(message.messageId) ? '取消选择消息' : '选择消息'" @click.stop="toggleMessageSelection(message)"><span /></button>
@@ -76,7 +77,7 @@
               <template v-if="message.kind === 'file'">
                 <template v-if="isImageMessage(message)">
                   <div class="image-message" :class="{ 'is-transferring': imageTransferActive(message) }" role="button" tabindex="0" :aria-busy="imageTransferActive(message)" @click.stop="selectionMode ? toggleMessageSelection(message) : openImage(message)" @dblclick.stop.prevent="selectionMode ? toggleMessageSelection(message) : openImage(message)" @keydown.enter.space.prevent="selectionMode ? toggleMessageSelection(message) : openImage(message)">
-                    <img v-if="messagePreviews[message.messageId]" :src="messagePreviews[message.messageId]" />
+                    <img @load="correctBottom" @error="correctBottom" v-if="messagePreviews[message.messageId]" :src="messagePreviews[message.messageId]" />
                     <span v-else class="image-pending-placeholder">图片 {{ message.attachmentName || message.content }}</span>
                     <div v-if="imageTransferActive(message)" class="image-transfer-mask" :class="{ 'is-paused': attachmentIsPaused(message) }"><span class="image-progress-ring" :style="imageProgressRingStyle(message)"><strong>{{ transferProgressPercent(message) }}%</strong></span><span class="image-transfer-status">{{ transferProgressLabel(message) }}</span><span class="image-transfer-actions"><button type="button" class="image-transfer-details" @click.stop.prevent="showAttachmentDetails(message)">详情</button><a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button><a-button class="image-transfer-cancel" size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></span></div>
                   </div>
@@ -111,6 +112,7 @@
               <small>{{ formatTime(message.createdAt) }}<template v-if="messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) && (message.kind === 'file' || message.senderDeviceId === deviceInfo?.deviceId)"> <span class="message-status" :class="{ rejected: (message.attachmentStatus || message.status) === 'rejected' }">{{ messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) }}</span></template></small>
             </div>
             <div v-if="message.senderDeviceId === deviceInfo?.deviceId" class="avatar message-avatar" :style="avatarStyle(store.profile.nickname, store.profile.avatarData)">{{ store.profile.avatarData ? '' : initials(store.profile.nickname) }}</div>
+          </div>
           </div>
         </div>
         <div v-if="messageMenu.visible" class="message-context-menu" :style="messageMenuStyle" @click.stop>
@@ -421,6 +423,7 @@ const clearingConversation = ref(false)
 const clearConversationVisible = ref(false)
 const clearConversationPeer = ref<Peer>()
 const messageScroll = ref<HTMLElement>()
+const timeline = ref<HTMLElement>()
 const newMessageCount = ref(0)
 const userNearBottom = ref(true)
 const migrationResultVisible = ref(false)
@@ -480,7 +483,6 @@ let suppressScrollReadUntil = 0
 let scrollScheduleFrame = 0
 let scrollAnimationFrame = 0
 let scrollAnimationToken = 0
-let bottomSettleToken = 0
 let menuWarmupIdleId: number | undefined
 let menuWarmupTimer: number | undefined
 let menuWarmupFrame = 0
@@ -710,11 +712,10 @@ function scheduleMenuWarmup() {
 function chatScrollKey(deviceId: string) { return `flyqpro.chatScroll.v2.${deviceId}` }
 function legacyChatScrollKey(deviceId: string) { return `popchat.chatScroll.${deviceId}` }
 function saveActiveScrollPosition() {
-  bottomSettleToken++
   const peer = activePeer.value
   const el = messageScroll.value
   if (!peer || !el) return
-  const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+  const nearBottom = userNearBottom.value
   if (nearBottom) localStorage.removeItem(chatScrollKey(peer.deviceId))
   else localStorage.setItem(chatScrollKey(peer.deviceId), String(Math.max(0, el.scrollTop)))
 }
@@ -737,6 +738,7 @@ async function restoreChatScrollPosition(deviceId: string) {
   if (savedValue !== null && Number.isFinite(saved) && saved >= 0) {
     const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight)
     el.scrollTop = Math.min(saved, maxScrollTop)
+    previousTop = el.scrollTop
     userNearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     if (userNearBottom.value) localStorage.removeItem(chatScrollKey(deviceId))
     return
@@ -746,7 +748,7 @@ async function restoreChatScrollPosition(deviceId: string) {
   // finish changing the scroll height.
   userNearBottom.value = true
   el.scrollTop = el.scrollHeight
-  void settleChatBottom(deviceId)
+  correctBottom()
 }
 
 function clearCurrentConversation() {
@@ -788,31 +790,43 @@ async function confirmClearConversation(deleteLocalFiles: boolean) {
     clearingConversation.value = false
   }
 }
-async function settleChatBottom(deviceId: string) {
-  const token = ++bottomSettleToken
-  const waitFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  const correct = () => {
+let correctionFrame = 0
+let previousTop = 0
+function correctBottom() {
+  if (correctionFrame || !userNearBottom.value) return
+  const peer = activePeer.value?.deviceId
+  correctionFrame = requestAnimationFrame(() => {
+    correctionFrame = 0
     const el = messageScroll.value
-    if (!el || activePeer.value?.deviceId !== deviceId || !userNearBottom.value) return false
-    el.scrollTop = el.scrollHeight
-    return true
-  }
-  for (let frame = 0; frame < 12; frame++) {
-    await waitFrame()
-    if (token !== bottomSettleToken || !correct()) return
-  }
-  // Attachment previews can arrive after the initial Vue layout. These two
-  // bounded checkpoints close the small gap caused by that late reflow
-  // without keeping a permanent observer or taking control from the user.
-  for (const delay of [100, 220]) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, delay))
-    if (token !== bottomSettleToken || !correct()) return
-  }
+    if (!el?.clientHeight || !userNearBottom.value || dragSelectActive.value ||
+        scrollScheduleFrame || scrollAnimationFrame || activePeer.value?.deviceId !== peer) return
+    const end = Math.max(0, el.scrollHeight - el.clientHeight)
+    if (Math.abs(end - el.scrollTop) > 1) el.scrollTop = end
+    previousTop = el.scrollTop
+  })
+}
+watch([messageScroll, timeline], ([el, content], _, cleanup) => {
+  if (!el || !content) return
+  const observer = new ResizeObserver(correctBottom)
+  observer.observe(el)
+  observer.observe(content)
+  cleanup(() => {
+    observer.disconnect()
+    cancelAnimationFrame(correctionFrame)
+    correctionFrame = 0
+  })
+}, {flush: 'post'})
+function onTimelineWheel(event: WheelEvent) {
+  cancelAutoScroll()
+  const el = messageScroll.value
+  if (event.deltaY < 0 && el && el.scrollTop > 0) userNearBottom.value = false
 }
 async function loadConversation(peer: Peer, markRead: boolean, preserveViewport = false, forceLatest = false) {
   const previousPeerId = activePeer.value?.deviceId
   const cachedMessages = Boolean(store.messages[`conv-${peer.deviceId}`])
   saveActiveScrollPosition()
+  cancelAutoScroll()
+  if (previousPeerId !== peer.deviceId) userNearBottom.value = false
   store.selectPeer(peer.deviceId)
   void refreshPeerAvatar(peer.deviceId)
   showPeerInfo.value = false
@@ -1015,7 +1029,7 @@ async function rejectRequest() { if (selectedRequest.value) await processFriendR
 async function appendSentMessage(message: any) {
   const isNewActiveMessage = conversationVisible.value && message?.conversationId === `conv-${activePeer.value?.deviceId}` && !activeMessages.value.some((item) => item.messageId === message.messageId)
   store.handleEvent('chat:message', message)
-  if (isNewActiveMessage) scheduleScrollToBottom(false, 'animated')
+  if (isNewActiveMessage && userNearBottom.value) scheduleScrollToBottom(false, 'animated')
   await nextTick()
 }
 function queueAttachmentSend(peerId: string, file: string, image = false) {
@@ -1144,14 +1158,13 @@ async function loadMessagePreview(message: any) {
   if (messagePreviews[message.messageId]) return
   try {
     const peerDeviceId = activePeer.value?.deviceId
-    const shouldFollowBottom = Boolean(peerDeviceId && !localStorage.getItem(chatScrollKey(peerDeviceId)) && userNearBottom.value)
     try {
       messagePreviews[message.messageId] = await ChatService.GetAttachmentThumbnail(message.attachmentId)
     } catch {
       if (receiving) return
       messagePreviews[message.messageId] = await ChatService.GetAttachmentPreview(message.attachmentId)
     }
-    if (shouldFollowBottom && activePeer.value?.deviceId === peerDeviceId) scheduleScrollToBottom(false, 'instant')
+    if (activePeer.value?.deviceId === peerDeviceId) correctBottom()
   } catch { /* pending remote image; clicking the image retries */ }
 }
 async function openImage(message: any) {
@@ -2385,10 +2398,28 @@ function closeContextMenusOnPointerDown(event: PointerEvent) {
 }
 function handleComposerFocus() { closePeerInfo(); markActiveRead() }
 function markActiveRead() { if (!conversationVisible.value || !activePeer.value) return; store.clearConversationUnread(activePeer.value.deviceId); void ChatService.MarkConversationRead(activePeer.value.deviceId) }
-function onMessageScroll() { const el = messageScroll.value; if (!el) return; userNearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 80; if (activePeer.value) { if (userNearBottom.value) localStorage.removeItem(chatScrollKey(activePeer.value.deviceId)); else localStorage.setItem(chatScrollKey(activePeer.value.deviceId), String(Math.max(0, el.scrollTop))) } if (userNearBottom.value) { newMessageCount.value = 0; if (performance.now() >= suppressScrollReadUntil) markActiveRead() } }
+function onMessageScroll() {
+  const el = messageScroll.value
+  if (!el?.clientHeight) return
+  const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+  const movedUp = el.scrollTop < previousTop - 1
+  previousTop = el.scrollTop
+  if (scrollAnimationFrame || scrollScheduleFrame) return
+  if (gap <= 2) userNearBottom.value = true
+  else if (movedUp || dragSelectActive.value) userNearBottom.value = false
+  const peer = activePeer.value
+  if (peer) {
+    if (userNearBottom.value) localStorage.removeItem(chatScrollKey(peer.deviceId))
+    else localStorage.setItem(chatScrollKey(peer.deviceId), String(Math.max(0, el.scrollTop)))
+  }
+  if (userNearBottom.value && gap <= 2) {
+    newMessageCount.value = 0
+    if (performance.now() >= suppressScrollReadUntil) markActiveRead()
+  }
+}
 function prefersReducedMotion() { return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false }
 function cancelScrollAnimation() { if (scrollScheduleFrame) { cancelAnimationFrame(scrollScheduleFrame); scrollScheduleFrame = 0 }; if (scrollAnimationFrame) { cancelAnimationFrame(scrollAnimationFrame); scrollAnimationFrame = 0 }; scrollAnimationToken++ }
-function cancelAutoScroll() { cancelScrollAnimation(); bottomSettleToken++ }
+function cancelAutoScroll() { cancelScrollAnimation() }
 function scrollToBottom(preserveUnread = false, mode: 'instant' | 'animated' = 'instant') {
   const el = messageScroll.value
   if (!el) return
@@ -2411,7 +2442,7 @@ function scrollToBottom(preserveUnread = false, mode: 'instant' | 'animated' = '
     const eased = 1 - Math.pow(1 - progress, 3)
     el.scrollTop = start + (target() - start) * eased
     if (progress < 1) scrollAnimationFrame = requestAnimationFrame(animate)
-    else scrollAnimationFrame = 0
+    else { scrollAnimationFrame = 0; correctBottom() }
   }
   scrollAnimationFrame = requestAnimationFrame(animate)
 }
@@ -2419,7 +2450,10 @@ function scheduleScrollToBottom(preserveUnread = false, mode: 'instant' | 'anima
   if (scrollScheduleFrame) cancelAnimationFrame(scrollScheduleFrame)
   scrollScheduleFrame = requestAnimationFrame(() => {
     scrollScheduleFrame = 0
-    void nextTick().then(() => scrollToBottom(preserveUnread, mode))
+    const token = scrollAnimationToken
+    void nextTick().then(() => {
+      if (userNearBottom.value && token === scrollAnimationToken) scrollToBottom(preserveUnread, mode)
+    })
   })
 }
 function startResize(kind: 'friends' | 'discover' | 'composer', event: PointerEvent) { resizeState = { kind, startX: event.clientX, startY: event.clientY, startValue: kind === 'friends' ? friendsWidth.value : kind === 'discover' ? discoveryWidth.value : composerHeight.value }; window.addEventListener('pointermove', onResize); window.addEventListener('pointerup', stopResize) }
@@ -2478,7 +2512,7 @@ watch(() => store.lastMessageEvent, (message) => {
   if (!message) return
   const isActiveConversation = conversationVisible.value && message.conversationId === `conv-${activePeer.value?.deviceId}`
   if (message.senderDeviceId === deviceInfo.value?.deviceId) {
-    if (isActiveConversation && message.status === 'sending') scheduleScrollToBottom(false, 'animated')
+    if (isActiveConversation && userNearBottom.value && message.status === 'sending') scheduleScrollToBottom(false, 'animated')
     return
   }
   if (isActiveConversation && userNearBottom.value) scheduleScrollToBottom(true, 'animated')
@@ -2543,7 +2577,7 @@ onMounted(async () => {
   await load()
   scheduleMenuWarmup()
 })
-onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); bottomSettleToken++; document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
+onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
 </script>
 
 <style scoped lang="less">
@@ -2553,7 +2587,9 @@ onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActive
 .profile-button { padding: 0; margin-bottom: 28px; }.rail-nav { display: flex; flex-direction: column; gap: 10px; align-items: center; flex: 1; }.rail-nav button, .rail-settings { width: 54px; height: 58px; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }.rail-nav button span, .rail-settings span, .rail-nav button svg, .rail-settings svg { font-size: 22px; width: 22px; height: 22px; line-height: 22px; }.rail-nav small, .rail-settings small { font-size: 11px; }.rail-nav button.active, .rail-settings.active { color: #fff; background: #2e5bba; }.rail-nav b { position: absolute; top: 2px; right: 5px; min-width: 16px; height: 16px; border-radius: 9px; background: #f53f3f; color: #fff; font-size: 10px; line-height: 16px; }
 .avatar { width: 44px; height: 44px; border-radius: 14px; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; position: relative; flex: 0 0 auto; }.avatar.large { width: 46px; height: 46px; border-radius: 15px; }.avatar.huge { width: 92px; height: 92px; border-radius: 28px; font-size: 30px; }.avatar i { position: absolute; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #86909c; bottom: -1px; right: -1px; }.avatar i.online { background: #00b42a; }
 .workspace { flex: 1; display: flex; min-width: 0; }.list-pane { width: 290px; flex: 0 0 290px; background: #fff; border-right: 1px solid #e5e6eb; display: flex; flex-direction: column; }.pane-title { padding: 26px 20px 18px; display: flex; justify-content: space-between; align-items: center; }.pane-title div { display: flex; align-items: baseline; gap: 8px; }.pane-title strong { font-size: 22px; }.pane-title span { color: #86909c; font-size: 13px; }.icon-button { border: 0; background: transparent; cursor: pointer; color: #4e5969; font-size: 22px; }.search { margin: 0 16px 14px; width: calc(100% - 32px); }.list-scroll { flex: 1; overflow: auto; padding: 0 0 20px; }.peer-row, .request-row { width: 100%; box-sizing: border-box; border: 0; background: transparent; text-align: left; display: flex; align-items: center; gap: 12px; padding: 11px 20px; border-radius: 0; cursor: pointer; }.peer-row:hover, .request-row:hover, .peer-row.selected, .request-row.selected { background: #f2f5ff; }.peer-copy, .request-row > div:last-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }.peer-copy strong, .request-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.peer-copy span, .request-row span { font-size: 12px; color: #86909c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.empty-small { text-align: center; color: #86909c; padding: 90px 20px; }.empty-icon, .brand-mark { font-size: 42px; color: #4e7cff; }.conversation, .detail-pane, .blank-state { flex: 1; min-width: 0; display: flex; flex-direction: column; }.conversation-head { height: 76px; flex: 0 0 76px; background: #fff; border-bottom: 1px solid #e5e6eb; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; }.head-peer { display: flex; gap: 12px; align-items: center; }.head-peer > div:last-child { display: flex; flex-direction: column; gap: 4px; }.head-peer span { font-size: 12px; color: #86909c; }.onlineText { color: #00b42a !important; }.message-scroll { flex: 1; overflow: auto; padding: 28px 12%; }.message-line { display: flex; margin: 12px 0; }.message-line.mine { justify-content: flex-end; }.message-bubble { max-width: 65%; padding: 11px 15px; border-radius: 16px 16px 16px 4px; background: #fff; box-shadow: 0 4px 16px rgba(28, 49, 93, .05); white-space: pre-wrap; line-height: 1.55; }.message-line.mine .message-bubble { color: #fff; background: #3767e8; border-radius: 16px 16px 4px 16px; }.message-bubble small { display: block; opacity: .65; font-size: 10px; margin-top: 5px; }.conversation-empty, .blank-state { align-items: center; justify-content: center; color: #86909c; }.conversation-empty h3, .conversation-empty p { margin: 4px; }.blank-state h2, .blank-state p { margin: 7px; }.composer { padding: 12px 24px 18px; background: #fff; border-top: 1px solid #e5e6eb; }.composer-tools { height: 28px; display: flex; align-items: center; gap: 10px; }.composer-tools button { border: 0; background: transparent; color: #4e5969; font-size: 18px; cursor: pointer; }.picked-file { color: #4e7cff; font-size: 12px; }.composer textarea { display: block; width: 100%; min-height: 68px; border: 0; outline: none; resize: none; font-size: 14px; padding: 8px 0; box-sizing: border-box; }.composer-foot { display: flex; align-items: center; justify-content: space-between; color: #86909c; font-size: 12px; }.info-pane { width: 280px; flex: 0 0 280px; background: #fff; border-left: 1px solid #e5e6eb; padding: 24px 20px; }.info-head { display: flex; justify-content: space-between; }.info-profile { text-align: center; padding: 30px 0 24px; }.info-profile .avatar { margin: auto; }.info-profile h3 { margin: 12px 0 4px; }.info-profile span { color: #00b42a; font-size: 12px; }.info-fields, .basic-info, .device-fields { display: flex; flex-direction: column; gap: 18px; }.info-fields label, .basic-info label, .device-fields label { color: #86909c; font-size: 12px; display: flex; flex-direction: column; gap: 5px; }.info-fields strong, .basic-info strong, .device-fields strong { color: #1d2129; font-weight: 500; word-break: break-all; }.mono { font-family: monospace; font-size: 11px; }.discovery-pane { width: 320px; flex-basis: 320px; }.group-title { border: 0; background: transparent; display: flex; justify-content: space-between; width: 100%; padding: 14px 20px 7px; cursor: pointer; color: #4e5969; font-weight: 600; }.group-title b { background: #e8f3ff; color: #165dff; padding: 1px 7px; border-radius: 10px; }.request-row { padding: 12px 18px; }.detail-pane { overflow: auto; align-items: center; justify-content: center; padding: 40px; box-sizing: border-box; }.detail-card { width: min(440px, 100%); background: #fff; border-radius: 20px; padding: 42px; box-sizing: border-box; text-align: center; box-shadow: 0 16px 50px rgba(32, 56, 99, .08); }.detail-card .avatar { margin: auto; }.detail-card h2 { margin: 18px 0 8px; }.detail-card p { color: #4e5969; line-height: 1.6; }.detail-actions { display: flex; justify-content: center; gap: 12px; margin-top: 26px; }.subtle { color: #86909c; font-size: 12px; }.tags { display: flex; justify-content: center; gap: 8px; margin: 16px; }.basic-info { text-align: left; padding: 18px 0 25px; }.settings-shell { flex: 1; overflow: auto; }.settings-head { padding: 30px 52px 0; background: #fff; }.settings-head h2 { margin: 0 0 6px; font-size: 26px; }.settings-head p { color: #86909c; margin: 0 0 24px; }.settings-tabs { display: flex; gap: 25px; }.settings-tabs button { border: 0; background: transparent; padding: 12px 2px; color: #86909c; cursor: pointer; border-bottom: 2px solid transparent; }.settings-tabs button.active { color: #165dff; border-color: #165dff; }.settings-content { max-width: 900px; padding: 28px 52px 60px; }.setting-card { background: #fff; border-radius: 16px; padding: 24px 28px; margin-bottom: 16px; }.setting-card h3 { margin: 0 0 16px; }.profile-card, .device-card { display: flex; gap: 28px; align-items: center; }.profile-edit { flex: 1; }.profile-edit p { color: #86909c; font-size: 12px; }.setting-line { min-height: 58px; border-top: 1px solid #f2f3f5; display: flex; align-items: center; justify-content: space-between; gap: 20px; }.setting-line > div { display: flex; flex-direction: column; gap: 5px; }.setting-line span { color: #86909c; font-size: 12px; }.path { max-width: 550px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.network-summary { display: flex; align-items: center; gap: 14px; }.network-summary > div:nth-child(2) { flex: 1; display: flex; flex-direction: column; gap: 5px; }.network-summary span { color: #86909c; font-size: 12px; }.network-dot { width: 12px; height: 12px; border-radius: 50%; background: #00b42a; }.network-dot.warning { background: #ff7d00; }.network-dot.error { background: #f53f3f; }.diagnostic-list { margin-top: 24px; border-top: 1px solid #f2f3f5; }.diagnostic-row { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-bottom: 1px solid #f2f3f5; }.diagnostic-icon { width: 20px; height: 20px; border-radius: 50%; text-align: center; line-height: 20px; color: #fff; background: #00b42a; }.diagnostic-icon.error { background: #f53f3f; }.diagnostic-row div { display: flex; flex-direction: column; gap: 3px; }.diagnostic-row span:last-child { font-size: 12px; color: #86909c; }.about-card { text-align: center; padding: 60px; }.about-card .brand-mark { font-size: 60px; }.about-rows { max-width: 380px; margin: 25px auto; text-align: left; }.about-rows span { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f2f3f5; }.about-rows strong { color: #1d2129; font-weight: 500; }
-.message-scroll { display: flex; flex-direction: column; }
+.message-scroll { display: flex; flex-direction: column; min-height: 0; overflow-anchor: none; }
+.message-timeline { display: flex; flex-direction: column; flex: none; min-width: 0; }
+.message-timeline > .message-line { flex: none; }
 .message-scroll { position: relative; }
 .conversation-file-drop-indicator {
   position: absolute;
@@ -3291,7 +3327,7 @@ onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActive
 .image-message.is-transferring { cursor: progress; }
 .image-message:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .image-pending-placeholder { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; padding: 0 18px; box-sizing: border-box; color: var(--muted); font-size: 12px; }
-.image-message img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; margin: 0 auto; }
+.image-message img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; margin: 0 auto; }
 .image-transfer-mask { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 8px; background: rgba(9, 14, 24, .58); color: #fff; font-size: 12px; letter-spacing: .02em; pointer-events: auto; }
 .image-transfer-mask.is-paused { background: rgba(9, 14, 24, .68); }
 .image-transfer-status { display: block; width: 100%; min-height: 15px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; line-height: 15px; }
