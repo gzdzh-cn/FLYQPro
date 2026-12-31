@@ -65,6 +65,7 @@ func main() {
 		},
 		Services: []application.Service{
 			application.NewService(chatService),
+			application.NewService(service.NewClipboardService(chatService)),
 			application.NewService(dockService),
 			application.NewService(appBadgeService),
 		},

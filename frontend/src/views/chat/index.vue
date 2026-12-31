@@ -211,19 +211,19 @@
           <div v-show="!selectionMode" class="composer-normal-content">
             <div class="composer-tools"><button class="emoji-toggle" title="表情" :disabled="!activePeerCanSend" @mousedown.prevent.stop="emojiOpen = !emojiOpen" @keydown.enter.space.prevent="emojiOpen = !emojiOpen"><icon-face-smile-fill /></button><button title="附件" :disabled="!activePeerCanSend" @mousedown.prevent.stop="pickFile" @keydown.enter.space.prevent="pickFile"><icon-folder /></button><button title="打开好友共享盘" :disabled="!activePeerCanSend" @mousedown.prevent.stop="openFriendSharedDrive" @keydown.enter.space.prevent="openFriendSharedDrive"><icon-cloud /></button></div>
             <div class="emoji-panel" :class="{ 'is-open': emojiOpen }" :aria-hidden="!emojiOpen" @pointerdown.stop><button v-for="emoji in emojis" :key="emoji" @pointerdown.prevent.stop="selectEmoji(emoji)" @keydown.enter.prevent.stop="selectEmoji(emoji)">{{ emoji }}</button></div>
-            <div v-if="pendingFiles.length || pendingImages.length" class="pending-files" :style="{ height: `${pendingComposerListHeight}px` }"><div v-for="(file, index) in pendingFiles" :key="file.id" class="pending-file"><icon-file /><span :title="file.path">{{ file.name }}</span><small>{{ formatBytes(file.size) }}</small><button type="button" title="移除文件" @click="pendingFiles.splice(index, 1)"><icon-close /></button></div><div v-for="(image, index) in pendingImages" :key="image" class="pending-image"><img :src="image" /><button @click="pendingImages.splice(index, 1)"><icon-close /></button></div></div>
+            <div v-if="pendingFiles.length || pendingImages.length" class="pending-files" :style="{ height: `${pendingComposerListHeight}px` }"><div v-for="(file, index) in pendingFiles" :key="file.id" class="pending-file"><icon-file /><span :title="file.path">{{ file.name }}</span><small>{{ formatBytes(file.size) }}</small><button type="button" title="移除文件" @click="pendingFiles.splice(index, 1)"><icon-close /></button></div><div v-for="(image, index) in pendingImages" :key="image.id" class="pending-image"><img :src="image.src" /><button @click="pendingImages.splice(index, 1)"><icon-close /></button></div></div>
             <div v-if="quoteMessageId" class="composer-quote" role="status"><div><strong>引用消息 · {{ quoteKindLabel }}</strong><span>{{ quoteContent }}</span></div><button type="button" aria-label="取消引用" title="取消引用" @click="clearQuote"><icon-close /></button></div>
             <div class="composer-editor">
-              <textarea ref="composerInput" v-model="draft" :disabled="!activePeerCanSend" :placeholder="composerPlaceholder" @focus="handleComposerFocus" @pointerdown="markActiveRead" @paste="handlePaste" @keydown.enter.exact.prevent.stop="sendMessage" />
+              <textarea ref="composerInput" v-model="draft" :disabled="!activePeerCanSend" :placeholder="composerPlaceholder" @focus="handleComposerFocus" @pointerdown="markActiveRead" @paste="handlePaste" @keydown="watchPasteShortcut" @keydown.enter.exact.prevent.stop="sendMessage" />
             </div>
-            <div class="composer-foot"><a-button type="primary" :loading="sendingMessage" :disabled="sendingMessage || !activePeerCanSend || (!draft.trim() && !pendingImages.length && !pendingFiles.length)" @click="sendMessage">发送</a-button></div>
+            <div class="composer-foot"><a-button type="primary" :loading="sendingMessage" :disabled="readingImages > 0 || sendingMessage || !activePeerCanSend || (!draft.trim() && !pendingImages.length && !pendingFiles.length)" @click="sendMessage">发送</a-button></div>
           </div>
           <div v-show="selectionMode" class="composer-selection-content" role="toolbar" aria-label="消息多选工具">
             <div class="selection-summary"><strong>已选 {{ selectedMessageIds.size }} 条</strong><button type="button" class="selection-select-all" :disabled="selectionActionBusy" @click="toggleSelectAll">{{ allMessagesSelected ? '取消全选' : '全选' }}</button></div>
             <div class="selection-actions">
               <button type="button" :disabled="selectionActionBusy || !selectedMessageIds.size" @click="batchForward('individual')"><icon-forward /><span>逐条转发</span></button>
               <button type="button" :disabled="selectionActionBusy || !selectedMessageIds.size" @click="batchForward('merged')"><icon-share-internal /><span>合并转发</span></button>
-              <button type="button" :disabled="selectionActionBusy || !selectedTextMessages.length" @click="copySelectedMessages"><icon-copy /><span>复制</span></button>
+              <button type="button" :disabled="selectionActionBusy || !selectedTextMessages.length" @click="copySelectedMessages"><icon-copy /><span>复制文字</span></button>
               <button type="button" :disabled="selectionActionBusy || !selectedMessageIds.size" @click="batchFavorite"><icon-bookmark /><span>收藏</span></button>
               <button type="button" :disabled="selectionActionBusy || !selectedAttachmentMessages.length" @click="saveSelectedAttachments"><icon-save /><span>保存</span></button>
               <button type="button" class="selection-danger" :disabled="selectionActionBusy || !selectedMessageIds.size" @click="batchDelete"><icon-delete /><span>删除</span></button>
@@ -323,8 +323,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { IconBookmark, IconCamera, IconCheckCircle, IconClose, IconCloseCircle, IconCloud, IconCopy, IconDelete, IconDown, IconFaceSmileFill, IconFile, IconFolder, IconForward, IconLeft, IconLoading, IconMore, IconPlus, IconRight, IconSave, IconSearch, IconSettings, IconShareInternal, IconUserGroup } from '@arco-design/web-vue/es/icon'
-import { Browser, Clipboard, Events, System, Window } from '@wailsio/runtime'
-import { AppBadgeService, ChatService, ImageViewerService, SharedDriveWindowService } from '/#/flyqpro/internal/service'
+import { Browser, Events, System, Window } from '@wailsio/runtime'
+import { AppBadgeService, ChatService, ClipboardService, ImageViewerService, SharedDriveWindowService } from '/#/flyqpro/internal/service'
 import { useChatStore } from '@/store/modules/chat'
 import FavoritesPage from '../favorites/index.vue'
 import SharedDrivePage from '../shared-drive/index.vue'
@@ -388,7 +388,14 @@ type TransferVisualState = {
 const transferVisualStates = reactive<Record<string, TransferVisualState>>({})
 let transferVisualFrame = 0
 const emojis = [...new Set('😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🫡 🤭 🫢 🤫 🤥 😶 😐 😑 😬 🫠 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 🤡 💩 👻 💀 ☠️ 👽 👾 🤖 🎃 😺 😸 😹 😻 😼 😽 🙀 😿 😾 👋 🤚 🖐️ ✋ 🖖 👌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🙏 ✍️ 💅 🤝 💪 🦾 🖕 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📛 🚫 ⛔ 📵 🚯 🚳 🚷 🔞 📶 🚸 ⚠️ 🔱 ♻️ ✅ ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🆚 🆗 🆕 🆓 🆒 🆘 🛑 ⛽ 🚧 🔰 ♻️ 💯 🔥 ✨ ⭐ 🌟 💫 💥 💢 💦 💨 🕳️ 💬 👁️‍🗨️ 🗨️ 🗯️ 💭 💤 🎉 🎊 🎈 🎁 🎀 🎂 🍰 🥂 🍻 ☕ 🍵 🧋 🍺 🍷 🥤 🍔 🍟 🍕 🌮 🍣 🍜 🍎 🍉 🍓 🥑 ⚽ 🏀 🏈 ⚾ 🎾 🏐 🏓 🥊 🏆 🥇 🎮 🎲 🎵 🎶 🎸 🎹 🎤 📷 📸 💻 🖥️ ⌚ 📱 💡 🔋 🔌 💰 💎 🚗 ✈️ 🚀 🛸 🏠 🏢 🌈 ☀️ 🌙 ⛅ ❄️ ☔ 🌊 🌍'.split(' '))]
-const pendingImages = ref<string[]>([])
+type PendingImage = { id: number; src: string }
+const pendingImages = ref<PendingImage[]>([])
+const imageDrafts = new Map<string, PendingImage[]>()
+const readingImages = ref(0)
+let nextImageId = 0
+let pasteSequence = 0
+let pasteQueue = Promise.resolve()
+let composerDisposed = false
 type PendingFile = { id: string; path: string; name: string; size: number; mime: string }
 const pendingFiles = ref<PendingFile[]>([])
 const pendingComposerListHeight = computed(() => {
@@ -481,6 +488,14 @@ let menuWarmupQueue: AppSection[] = []
 let menuWarmupPaused = false
 
 const activePeer = computed(() => store.activePeer)
+watch(() => activePeer.value?.deviceId, (id, previous) => {
+  if (previous) {
+    if (pendingImages.value.length) imageDrafts.set(previous, pendingImages.value)
+    else imageDrafts.delete(previous)
+  }
+  pendingImages.value = (id && imageDrafts.get(id)) || []
+  if (id) imageDrafts.delete(id)
+}, { flush: 'sync' })
 const conversationVisible = computed(() => section.value === 'friends' && Boolean(activePeer.value))
 const activePeerIsFriend = computed(() => {
   const peer = activePeer.value
@@ -537,6 +552,13 @@ const allMessagesSelected = computed(() => activeMessages.value.length > 0 && ac
 const selectedMessages = computed(() => activeMessages.value.filter((message) => selectedMessageIds.has(message.messageId)))
 const selectedTextMessages = computed(() => selectedMessages.value.filter((message) => message.kind !== 'file' && String(message.content || '').trim()))
 const selectedAttachmentMessages = computed(() => selectedMessages.value.filter((message) => message.kind === 'file' && attachmentHasLocalFile(message)))
+watch(() => messageMenu.visible && messageMenu.message
+  ? activeMessages.value.find(m => m.messageId === messageMenu.message?.messageId) : undefined,
+  current => {
+    if (!messageMenu.visible) return
+    if (current) messageMenu.message = current
+    else closeMessageMenu()
+  })
 const messageIndexById = computed(() => new Map(activeMessages.value.map((message, index) => [message.messageId, index])))
 const activeMessageLoadKey = computed(() => activeMessages.value.map((message) => `${message.messageId}:${message.kind}:${message.attachmentId || ''}:${message.attachmentStatus || ''}:${message.attachmentPath || ''}:${message.attachmentThumbnail ? 'thumbnail' : ''}`).join('|'))
 const activeTransferLoadKey = computed(() => activeMessages.value.map((message) => { const progress = message.attachmentId ? (store.transferProgress[message.attachmentId] || store.transferHistory[message.attachmentId]) : undefined; return `${message.messageId}:${progress?.phase || ''}:${progress?.transferred || 0}` }).join('|'))
@@ -1012,7 +1034,7 @@ async function sendMessage() {
   // returns. Claim the current draft synchronously so a rapid Enter or button
   // double-click cannot create multiple messages with new IDs. A later draft
   // typed while this send is in flight is kept for the next send.
-  if (sendingMessage.value || !activePeerCanSend.value || !activePeer.value) return
+  if (readingImages.value || sendingMessage.value || !activePeerCanSend.value || !activePeer.value) return
   const peer = activePeer.value
   const content = draft.value.trim()
   const images = [...pendingImages.value]
@@ -1035,7 +1057,7 @@ async function sendMessage() {
       await appendSentMessage(message)
     }
     for (const image of images) {
-      queueAttachmentSend(peer.deviceId, image, true)
+      queueAttachmentSend(peer.deviceId, image.src, true)
     }
     for (const file of files) {
       queueAttachmentSend(peer.deviceId, file.path)
@@ -1056,7 +1078,64 @@ async function sendMessage() {
     sendingMessage.value = false
   }
 }
-function handlePaste(event: ClipboardEvent) { const files = Array.from(event.clipboardData?.files || []).filter((file) => file.type.startsWith('image/')); if (!files.length) return; event.preventDefault(); files.forEach((file) => { const reader = new FileReader(); reader.onload = () => { if (typeof reader.result === 'string') pendingImages.value.push(reader.result) }; reader.readAsDataURL(file) }) }
+function readClipboardFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.size || file.size > 100 * 1024 * 1024) return reject(new Error('单张图片最大为 100 MiB'))
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = reader.onabort = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+function queuePaste(peer: string, files: File[]) {
+  readingImages.value++
+  // Take the clipboard snapshot during this paste, commit batches in input order.
+  const data = files.length
+    ? Promise.all(files.map(readClipboardFile))
+    : ClipboardService.ReadImages()
+  const result = data.then(images => ({images}), error => ({error}))
+  pasteQueue = pasteQueue.then(async () => {
+    const batch = await result
+    if (composerDisposed) return
+    if ('error' in batch) throw batch.error
+    const images = batch.images.map(src => ({ id: ++nextImageId, src }))
+    if (!images.length) return
+    if (activePeer.value?.deviceId === peer) pendingImages.value.push(...images)
+    else imageDrafts.set(peer, [...(imageDrafts.get(peer) || []), ...images])
+  }).catch(error => { Message.error(error?.message || String(error)) })
+    .finally(() => { readingImages.value-- })
+}
+function watchPasteShortcut(event: KeyboardEvent) {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'v') return
+  const peer = activePeer.value?.deviceId
+  if (!peer || !activePeerCanSend.value || event.repeat) return
+  // Some WebViews omit paste entirely for a file list.
+  const sequence = ++pasteSequence
+  window.setTimeout(() => {
+    if (!composerDisposed && sequence === pasteSequence && document.activeElement === composerInput.value &&
+        activePeer.value?.deviceId === peer) queuePaste(peer, [])
+  }, 90)
+}
+function handlePaste(event: ClipboardEvent) {
+  ++pasteSequence
+  const peer = activePeer.value?.deviceId
+  if (!peer || !activePeerCanSend.value) return
+  const data = event.clipboardData
+  const items = Array.from(data?.items || []).map(item => item.kind === 'file' ? item.getAsFile() : null)
+    .filter((file): file is File => !!file)
+  const files = Array.from(data?.files || [])
+  const source = files.length >= items.length ? files : items
+  const images = source.filter(file => /^image\/(png|jpeg|gif|webp)$/i.test(file.type))
+  if (images.length) {
+    event.preventDefault()
+    queuePaste(peer, images)
+    return
+  }
+  if (!source.length && data?.types.includes('text/plain') && !data.getData('text/uri-list').startsWith('file:')) return
+  if (!event.isTrusted) return
+  event.preventDefault()
+  queuePaste(peer, [])
+}
 async function loadMessagePreview(message: any) {
   if (!message?.attachmentId || !isImageMessage(message)) return
   const progress = transferProgressFor(message)
@@ -1918,7 +1997,7 @@ async function copyTextMessage(message: any) {
   const content = String(message?.content || '')
   if (!content) { Message.warning('没有可复制的文字'); return }
   try {
-    try { await Clipboard.SetText(content) } catch { await navigator.clipboard.writeText(content) }
+    await ClipboardService.WriteText(content)
     Message.success('已复制')
   } catch { Message.error('复制失败，请检查剪贴板权限') }
 }
@@ -1926,13 +2005,9 @@ async function copyImageMessage(message: any) {
   closeMessageMenu()
   if (!attachmentHasLocalFile(message)) return
   try {
-    const source = await ChatService.GetAttachmentImage(message.attachmentId)
-    const response = await fetch(source)
-    const blob = await response.blob()
-    if (navigator.clipboard && 'ClipboardItem' in window) await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })])
-    else await navigator.clipboard.writeText(message.attachmentName || '图片')
+    await ClipboardService.CopyImage(message.attachmentId)
     Message.success('已复制图片')
-  } catch { Message.error('复制图片失败') }
+  } catch (error: any) { Message.error(error?.message || String(error) || '复制图片失败') }
 }
 async function saveAttachmentCopy(message: any) { closeMessageMenu(); try { await ChatService.SaveAttachmentCopy(message.attachmentId); Message.success('已另存附件') } catch (error: any) { Message.error(error?.message || '另存附件失败') } }
 async function openAttachment(message: any) { closeMessageMenu(); try { await ChatService.OpenAttachment(message.attachmentId) } catch (error: any) { Message.error(error?.message || '打开附件失败') } }
@@ -2244,7 +2319,7 @@ async function copySelectedMessages() {
   const content = selectedTextMessages.value.map((message) => String(message.content || '')).join('\n')
   selectionActionBusy.value = true
   try {
-    try { await Clipboard.SetText(content) } catch { await navigator.clipboard.writeText(content) }
+    await ClipboardService.WriteText(content)
     Message.success('已复制所选文字')
     exitMultiSelect()
   } catch (error: any) {
@@ -2468,7 +2543,7 @@ onMounted(async () => {
   await load()
   scheduleMenuWarmup()
 })
-onBeforeUnmount(() => { saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); bottomSettleToken++; document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
+onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); bottomSettleToken++; document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
 </script>
 
 <style scoped lang="less">
@@ -3210,7 +3285,7 @@ onBeforeUnmount(() => { saveActiveScrollPosition(); clearMenuWarmupTask(); menuW
 .pending-file small { color: var(--muted); white-space: nowrap; }
 .pending-file button { display: inline-flex; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
 .pending-image { width: 58px; height: 58px; position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); }
-.pending-image img { width: 100%; height: 100%; object-fit: cover; }
+.pending-image img { width: 100%; height: 100%; object-fit: contain; }
 .pending-image button { position: absolute; top: 2px; right: 2px; display: flex; border: 0; border-radius: 50%; padding: 2px; background: rgba(0, 0, 0, .64); color: #fff; cursor: pointer; }
 .image-message { position: relative; display: block; width: min(270px, calc(100vw - 64px)); max-width: 100%; min-width: 0; height: auto; aspect-ratio: 4 / 3; margin-inline: auto; padding: 0; border: 0; background: var(--surface-3); cursor: zoom-in; overflow: hidden; border-radius: 8px; color: inherit; }
 .image-message.is-transferring { cursor: progress; }
