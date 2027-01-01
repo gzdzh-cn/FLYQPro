@@ -2,29 +2,29 @@
   <main class="image-viewer-app" :class="{ dark: isDark, 'is-macos': isMac, 'is-windows': isWindows }">
     <header class="image-viewer-head" @dblclick="isWindows && toggleWindowMaximise()">
       <div v-if="isMac" class="image-viewer-mac-controls" aria-label="窗口控制" @dblclick.stop>
-        <button type="button" class="mac-traffic-light mac-traffic-close" aria-label="关闭" title="关闭" @click.stop="closeViewer"></button>
-        <button type="button" class="mac-traffic-light mac-traffic-minimise" aria-label="最小化" title="最小化" @click.stop="Window.Minimise()"></button>
-        <button type="button" class="mac-traffic-light mac-traffic-maximise" aria-label="最大化或还原" title="最大化或还原" @click.stop="toggleWindowMaximise"></button>
+        <button type="button" class="mac-traffic-light mac-traffic-close" aria-label="关闭" :title="hint('close')" @click.stop="closeViewer"></button>
+        <button type="button" class="mac-traffic-light mac-traffic-minimise" aria-label="最小化" :title="hint('minimize')" @click.stop="Window.Minimise()"></button>
+        <button type="button" class="mac-traffic-light mac-traffic-maximise" aria-label="最大化或还原" :title="hint('maximize')" @click.stop="toggleWindowMaximise"></button>
       </div>
       <div v-if="!isPdfPreview && !isVideoPreview" class="image-viewer-toolbar" role="toolbar" aria-label="图片工具栏" @dblclick.stop>
-        <button type="button" aria-label="上一张" title="上一张" :disabled="!canMovePrevious || loading" @click="moveImage(-1)"><icon-left /></button>
-        <button type="button" aria-label="下一张" title="下一张" :disabled="!canMoveNext || loading" @click="moveImage(1)"><icon-right /></button>
-        <button type="button" aria-label="缩小" title="缩小" :disabled="loading || scale <= .5" @click="zoomImage(-.25)"><icon-zoom-out /></button>
-        <button type="button" aria-label="放大" title="放大" :disabled="loading || scale >= 6" @click="zoomImage(.25)"><icon-zoom-in /></button>
-        <button type="button" aria-label="向左旋转90度" title="向左旋转90°" :disabled="loading || !source" @click="rotateImageLeft"><icon-rotate-left /></button>
+        <button type="button" aria-label="上一张" :title="hint('previous')" :disabled="!canMovePrevious || loading" @click="moveImage(-1)"><icon-left /></button>
+        <button type="button" aria-label="下一张" :title="hint('next')" :disabled="!canMoveNext || loading" @click="moveImage(1)"><icon-right /></button>
+        <button type="button" aria-label="缩小" :title="hint('zoomOut')" :disabled="loading || scale <= .5" @click="zoomImage(-.25)"><icon-zoom-out /></button>
+        <button type="button" aria-label="放大" :title="hint('zoomIn')" :disabled="loading || scale >= 6" @click="zoomImage(.25)"><icon-zoom-in /></button>
+        <button type="button" aria-label="向左旋转90度" :title="hint('rotate')" :disabled="loading || !source" @click="rotateImageLeft"><icon-rotate-left /></button>
         <button v-if="isSharedPreview" type="button" aria-label="下载" title="下载" :disabled="loading || !sharedActionPath" @click="downloadSharedImage"><icon-download /></button>
         <button v-if="isSharedPreview" type="button" aria-label="另存为" title="另存为" :disabled="loading || !sharedActionPath" @click="saveSharedImageAs"><icon-save /></button>
       </div>
       <div v-if="isWindows" class="image-viewer-window-actions" @dblclick.stop>
-        <button type="button" aria-label="最小化" title="最小化" @click.stop="Window.Minimise()"><icon-minus /></button>
-        <button type="button" aria-label="最大化或还原" title="最大化或还原" @click.stop="toggleWindowMaximise"><icon-fullscreen /></button>
-        <button type="button" class="window-close" aria-label="关闭图片查看器" title="关闭" @click.stop="closeViewer"><icon-close /></button>
+        <button type="button" aria-label="最小化" :title="hint('minimize')" @click.stop="Window.Minimise()"><icon-minus /></button>
+        <button type="button" aria-label="最大化或还原" :title="hint('maximize')" @click.stop="toggleWindowMaximise"><icon-fullscreen /></button>
+        <button type="button" class="window-close" aria-label="关闭图片查看器" :title="hint('close')" @click.stop="closeViewer"><icon-close /></button>
       </div>
     </header>
 
     <section class="image-viewer-canvas" @wheel.prevent.stop="handleWheel" @dblclick.prevent.stop="toggleZoom" @pointerdown.stop="handlePointerDown" @pointermove.stop="handlePointerMove" @pointerup.stop="handlePointerUp" @pointercancel.stop="handlePointerUp">
       <div v-if="galleryLength > 1" class="image-nav-side image-nav-side-prev">
-        <button type="button" class="image-nav-arrow" aria-label="上一张" title="上一张" :disabled="!canMovePrevious || loading" @pointerdown.stop @click.stop="moveImage(-1)"><icon-left /></button>
+        <button type="button" class="image-nav-arrow" aria-label="上一张" :title="hint('previous')" :disabled="!canMovePrevious || loading" @pointerdown.stop @click.stop="moveImage(-1)"><icon-left /></button>
       </div>
       <iframe v-if="source && isPdfPreview" :key="viewerContentKey" class="pdf-preview" :src="source" :title="imageViewerName" />
       <template v-else-if="isVideoPreview">
@@ -39,7 +39,7 @@
         <img v-if="originalSource" class="preview-image preview-original" :class="{ 'preview-image-visible': originalReady }" :src="originalSource" :alt="imageViewerName" :style="imageTransform" draggable="false" @load="handleOriginalLoad" @error="handleOriginalError" />
       </template>
       <div v-if="galleryLength > 1" class="image-nav-side image-nav-side-next">
-        <button type="button" class="image-nav-arrow" aria-label="下一张" title="下一张" :disabled="!canMoveNext || loading" @pointerdown.stop @click.stop="moveImage(1)"><icon-right /></button>
+        <button type="button" class="image-nav-arrow" aria-label="下一张" :title="hint('next')" :disabled="!canMoveNext || loading" @pointerdown.stop @click.stop="moveImage(1)"><icon-right /></button>
       </div>
       <div v-if="loading" class="image-viewer-state"><icon-loading /><span>{{ isVideoPreview ? '正在读取视频' : '正在读取图片' }}</span></div>
       <div v-else-if="thumbnailPending" class="image-viewer-state"><icon-loading /><span>正在生成缩略图</span></div>
@@ -55,7 +55,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Events, Window } from '@wailsio/runtime'
-import { ChatService, PreviewStreamService } from '/#/flyqpro/internal/service'
+import { editing, hint, useCopy, useShortcuts, windowActions } from '@/utils/shortcuts'
+import { ChatService, ClipboardService, PreviewStreamService } from '/#/flyqpro/internal/service'
 import { Message } from '@arco-design/web-vue'
 import { IconClose, IconCloseCircle, IconDownload, IconFullscreen, IconLeft, IconLoading, IconMinus, IconPlayCircleFill, IconRight, IconRotateLeft, IconSave, IconZoomIn, IconZoomOut } from '@arco-design/web-vue/es/icon'
 import { getOrLoadVideoThumbnail, type VideoThumbnailIdentity } from '@/utils/video-thumbnail-cache'
@@ -796,19 +797,53 @@ function handleEvent(event: any) {
   reloadTimer = window.setTimeout(() => { reloadTimer = 0; void loadMessages() }, 220)
 }
 
-function handleKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' || event.key === ' ' || event.code === 'Space' || (event.metaKey && event.key.toLowerCase() === 'w')) { event.preventDefault(); closeViewer(); return }
-  if (event.key === 'ArrowLeft') { event.preventDefault(); void moveImage(-1) }
-  if (event.key === 'ArrowRight') { event.preventDefault(); void moveImage(1) }
-  if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomImage(.25) }
-  if (event.key === '-' || event.key === '_') { event.preventDefault(); zoomImage(-.25) }
+let copying = false
+async function copyCurrentImage() {
+  if (copying) return
+  copying = true
+  try {
+    if (isSharedPreview.value) {
+      const device = previewSource.value === 'shared-friend' ? sharedDeviceId.value : ''
+      if (previewSource.value === 'shared-friend' && !device) throw new Error('无法确定共享设备')
+      await ClipboardService.CopySharedImage(device, sharedFolderId.value, sharedActionPath.value)
+    } else {
+      const id = currentMessage.value?.attachmentId
+      if (!id) throw new Error('图片附件不存在')
+      await ClipboardService.CopyImage(id)
+    }
+    Message.success('图片已复制')
+  } catch (error: any) {
+    Message.error(error?.message || '图片复制失败')
+  } finally {
+    copying = false
+  }
 }
+const viewingImage = () => !isPdfPreview.value && !isVideoPreview.value
+const copyImage = useCopy(() => {
+  if (!viewingImage()) return false
+  if (!loading.value) void copyCurrentImage()
+  return true
+})
+useShortcuts({
+  ...windowActions(closeViewer),
+  exitViewer: e => {
+    if (editing(e.target) || (e.code === 'Space' && !viewingImage())) return false
+    closeViewer()
+  },
+})
+useShortcuts({
+  previous: () => { if (!loading.value && canMovePrevious.value) void moveImage(-1) },
+  next: () => { if (!loading.value && canMoveNext.value) void moveImage(1) },
+  zoomIn: () => { if (!loading.value) zoomImage(.25) },
+  zoomOut: () => { if (!loading.value) zoomImage(-.25) },
+  rotate: () => { if (source.value && !loading.value) rotateImageLeft() },
+  reset: resetTransform, copyImage,
+}, () => viewingImage() && !editing(document.activeElement))
 
 watch([conversationId, initialMessageId, previewSource, sharedDeviceId, sharedRelativePath, sharedEntryId, sharedPreviewType], () => { currentMessageId.value = initialMessageId.value; void loadMessages() }, { immediate: true })
 
 onMounted(async () => {
   await loadTheme()
-  window.addEventListener('keydown', handleKey)
   for (const name of ['chat:message', 'chat:message-status', 'chat:attachment', 'transfer-progress']) eventCancels.push(Events.On(name, handleEvent))
   eventCancels.push(Events.On('chat:profile-updated', (event: any) => {
     const theme = event?.data?.theme ?? event?.theme
@@ -818,7 +853,6 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleKey)
   eventCancels.forEach((cancel) => cancel())
   if (reloadTimer) window.clearTimeout(reloadTimer)
   if (wheelResetTimer) window.clearTimeout(wheelResetTimer)

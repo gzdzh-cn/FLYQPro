@@ -31,25 +31,25 @@
         <div class="summary-item"><span>共享文件</span><strong>{{ formatStatNumber(settings.fileCount) }}</strong></div><div class="summary-item"><span>共享文件夹</span><strong>{{ formatStatNumber(settings.folderCount) }}</strong></div><div class="summary-item"><span>磁盘剩余</span><strong>{{ formatAvailableBytes() }}</strong></div>
       </section>
       <div class="shared-fixed-header">
-        <section v-if="mode === 'owner'" class="toolbar management-toolbar card"><div class="path-info"><span>{{ activeFolder ? '当前共享文件夹' : '共享文件夹' }}</span><strong :title="activeFolder?.rootPath">{{ activeFolder?.name || `${sharedFolders.length} 个共享文件夹` }}</strong></div><button @click="addSharedFolder">添加共享文件夹</button><button class="refresh-button" :disabled="!sharedFolders.length || refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button><button v-if="activeFolderId" @click="createFolder">新建文件夹</button><button v-if="activeFolderId" @click="importFiles">导入文件</button><button v-if="activeFolderId" @click="importFolder">导入文件夹</button><button v-if="activeFolderId" @click="openOwnerFolder">在文件管理器中打开</button></section>
+        <section v-if="mode === 'owner'" class="toolbar management-toolbar card"><div class="path-info"><span>{{ activeFolder ? '当前共享文件夹' : '共享文件夹' }}</span><strong :title="activeFolder?.rootPath">{{ activeFolder?.name || `${sharedFolders.length} 个共享文件夹` }}</strong></div><button @click="addSharedFolder">添加共享文件夹</button><button class="refresh-button" :title="hint('refresh')" :disabled="!sharedFolders.length || refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button><button v-if="activeFolderId" @click="createFolder">新建文件夹</button><button v-if="activeFolderId" @click="importFiles">导入文件</button><button v-if="activeFolderId" @click="importFolder">导入文件夹</button><button v-if="activeFolderId" @click="openOwnerFolder">在文件管理器中打开</button></section>
         <section v-else-if="mode === 'invalid'" class="remote-banner card"><IconCloud /><div><strong>共享窗口参数无效</strong><span>无法确定要访问的好友设备，请从好友聊天窗口重新打开</span></div></section>
 
         <nav class="breadcrumbs card">
-          <div class="breadcrumb-path"><button :disabled="!activeFolderId && !relativePath" @click="goParent">上一级</button><button :class="{ active: !activeFolderId }" @click="openAllShared">全部共享</button><template v-if="activeFolder"><span>/</span><button :class="{ active: !relativePath }" @click="openFolderRoot">{{ activeFolder.name }}</button><template v-for="(part, index) in pathParts" :key="part + index"><span>/</span><button @click="openPath(pathParts.slice(0, index + 1).join('/'))">{{ part }}</button></template></template></div>
+          <div class="breadcrumb-path"><button :disabled="!activeFolderId && !relativePath" :title="hint('parent')" @click="goParent">上一级</button><button :class="{ active: !activeFolderId }" @click="openAllShared">全部共享</button><template v-if="activeFolder"><span>/</span><button :class="{ active: !relativePath }" @click="openFolderRoot">{{ activeFolder.name }}</button><template v-for="(part, index) in pathParts" :key="part + index"><span>/</span><button @click="openPath(pathParts.slice(0, index + 1).join('/'))">{{ part }}</button></template></template></div>
           <div v-if="activeFolderId" class="breadcrumb-actions" @click.stop>
-            <button class="icon-action" :title="searchVisible ? '关闭搜索' : '搜索'" @click="searchVisible = !searchVisible"><IconSearch /></button>
+            <button class="icon-action" :title="searchVisible ? '关闭搜索' : hint('searchFiles')" @click="searchVisible ? closeSearch() : findFiles()"><IconSearch /></button>
             <button @click="selectAll">{{ selected.size === entries.length && entries.length ? '取消全选' : '全选' }}</button>
             <button v-if="mode === 'friend'" :disabled="!selectedFiles.length || sharedDisabled" @click="downloadSelected">下载</button>
             <button v-if="mode === 'friend'" :disabled="!selectedFiles.length || sharedDisabled" @click="saveSelected">另存为</button>
-            <button class="refresh-button" :disabled="loading || refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button>
+            <button class="refresh-button" :title="hint('refresh')" :disabled="loading || refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button>
             <button class="icon-action" :class="{ active: viewMode === 'list' }" title="列表视图" @click="viewMode = 'list'"><IconList /></button>
             <button class="icon-action" :class="{ active: viewMode === 'thumb' }" title="缩略图视图" @click="viewMode = 'thumb'"><IconApps /></button>
             <span class="view-note">{{ filteredEntries.length }} 项</span>
           </div>
-          <div v-else class="breadcrumb-actions" @click.stop><button class="refresh-button" :disabled="refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button><button class="icon-action" :class="{ active: viewMode === 'list' }" title="列表视图" @click="viewMode = 'list'"><IconList /></button><button class="icon-action" :class="{ active: viewMode === 'thumb' }" title="缩略图视图" @click="viewMode = 'thumb'"><IconApps /></button><span class="view-note">{{ sharedFolders.length }} 个文件夹</span></div>
+          <div v-else class="breadcrumb-actions" @click.stop><button class="icon-action" :title="hint('searchFiles')" @click="searchVisible ? closeSearch() : findFiles()"><IconSearch /></button><button class="refresh-button" :title="hint('refresh')" :disabled="refreshing" @click="refresh"><IconLoading v-if="refreshing" class="refreshing-icon" />{{ refreshing ? '刷新中…' : '刷新' }}</button><button class="icon-action" :class="{ active: viewMode === 'list' }" title="列表视图" @click="viewMode = 'list'"><IconList /></button><button class="icon-action" :class="{ active: viewMode === 'thumb' }" title="缩略图视图" @click="viewMode = 'thumb'"><IconApps /></button><span class="view-note">{{ sharedFolders.length }} 个文件夹</span></div>
           <div v-if="searchVisible" class="breadcrumb-search" @click.stop>
             <IconSearch />
-            <input v-model="search" autofocus placeholder="搜索文件和文件夹" @keydown.esc="searchVisible = false" />
+            <input v-model="search" autofocus placeholder="搜索文件和文件夹" ref="searchBox" />
             <button v-if="search" class="icon-action" title="清空搜索" @click="search = ''"><IconClose /></button>
           </div>
         </nav>
@@ -59,8 +59,9 @@
         <div v-else-if="mode === 'invalid'" class="empty-state"><IconCloud /><strong>共享窗口参数无效</strong><span>无法确定要访问的好友设备</span></div>
         <div v-else-if="mode === 'friend' && sharedDisabled" class="empty-state"><IconCloud /><strong>对方已关闭共享</strong><span>共享开关开启后，刷新即可继续访问</span></div>
         <div v-else-if="!sharedFolders.length" class="empty-state"><IconFolder /><span>{{ mode === 'owner' ? '请先添加共享文件夹' : '对方没有可访问的共享文件夹' }}</span></div>
-        <div v-else-if="viewMode === 'thumb'" class="file-list folder-grid"><button v-for="folder in sharedFolders" :key="folder.id" class="folder-card" @click="openFolder(folder)"><span class="folder-card-icon"><IconFolder /></span><strong :title="displayFolderName(folder)">{{ displayFolderName(folder) }}</strong><span>{{ folderSummary(folder) }}</span></button></div>
-        <div v-else class="file-list folder-list"><button v-for="folder in sharedFolders" :key="folder.id" class="folder-row" @click="openFolder(folder)"><IconFolder class="file-icon folder" /><span class="folder-row-main"><strong :title="displayFolderName(folder)">{{ displayFolderName(folder) }}</strong><span>{{ folderSummary(folder) }}</span></span><span class="folder-row-status">进入</span></button></div>
+        <div v-else-if="!filteredFolders.length" class="empty-state">没有匹配的文件夹</div>
+        <div v-else-if="viewMode === 'thumb'" class="file-list folder-grid"><button v-for="folder in filteredFolders" :key="folder.id" class="folder-card" @click="openFolder(folder)"><span class="folder-card-icon"><IconFolder /></span><strong :title="displayFolderName(folder)">{{ displayFolderName(folder) }}</strong><span>{{ folderSummary(folder) }}</span></button></div>
+        <div v-else class="file-list folder-list"><button v-for="folder in filteredFolders" :key="folder.id" class="folder-row" @click="openFolder(folder)"><IconFolder class="file-icon folder" /><span class="folder-row-main"><strong :title="displayFolderName(folder)">{{ displayFolderName(folder) }}</strong><span>{{ folderSummary(folder) }}</span></span><span class="folder-row-status">进入</span></button></div>
       </section>
       <section v-else class="file-panel card">
         <div v-if="loading && !entries.length" class="empty-state">正在读取共享目录…</div>
@@ -68,7 +69,7 @@
         <div v-else-if="sharedDisabled" class="empty-state"><IconCloud /><strong>{{ mode === 'owner' ? (settings.rootPath ? '共享已关闭' : '请先选择共享目录') : '对方已关闭共享' }}</strong><span>{{ mode === 'owner' ? '本机仍可管理共享目录，开启开关后好友才可访问' : '共享开关开启后，刷新即可继续访问' }}</span></div>
         <div v-else-if="!filteredEntries.length" class="empty-state"><IconFolder /><span>此文件夹为空</span></div>
         <div v-else-if="viewMode === 'thumb'" class="file-list thumb-grid" @scroll="closeContext">
-          <div v-for="entry in filteredEntries" :key="entry.entryId" class="thumb-card" :class="{ selected: selected.has(entry.relativePath) }" :data-thumbnail-path="entry.relativePath" :ref="(element) => registerThumbnailElement(element, entry)" @click="handleEntryClick(entry)" @dblclick="handleEntryDoubleClick(entry)" @contextmenu.prevent.stop="openContext($event, entry)">
+          <div v-for="entry in filteredEntries" :key="entry.entryId" tabindex="0" class="thumb-card" :class="{ selected: selected.has(entry.relativePath) }" :data-thumbnail-path="entry.relativePath" :ref="(element) => registerThumbnailElement(element, entry)" @click="handleEntryClick(entry)" @dblclick="handleEntryDoubleClick(entry)" @contextmenu.prevent.stop="openContext($event, entry)">
             <input v-if="mode === 'friend'" class="thumb-check" type="checkbox" :checked="selected.has(entry.relativePath)" @click.stop="toggleSelected(entry)" />
             <div class="thumb-preview">
               <template v-if="thumbnailUrls[thumbnailKey(entry)]">
@@ -85,7 +86,7 @@
           </div>
         </div>
         <div v-else class="file-list" @scroll="closeContext">
-          <div v-for="entry in filteredEntries" :key="entry.entryId" class="file-row" :class="{ selected: selected.has(entry.relativePath) }" :data-thumbnail-path="entry.relativePath" :ref="(element) => registerThumbnailElement(element, entry)" @click="handleEntryClick(entry)" @dblclick="handleEntryDoubleClick(entry)" @contextmenu.prevent.stop="openContext($event, entry)">
+          <div v-for="entry in filteredEntries" :key="entry.entryId" tabindex="0" class="file-row" :class="{ selected: selected.has(entry.relativePath) }" :data-thumbnail-path="entry.relativePath" :ref="(element) => registerThumbnailElement(element, entry)" @click="handleEntryClick(entry)" @dblclick="handleEntryDoubleClick(entry)" @contextmenu.prevent.stop="openContext($event, entry)">
             <input v-if="mode === 'friend'" type="checkbox" :checked="selected.has(entry.relativePath)" @click.stop="toggleSelected(entry)" />
             <IconFolder v-if="entry.isDirectory" class="file-icon folder" /><img v-else-if="isMediaEntry(entry) && thumbnailUrls[thumbnailKey(entry)]" class="file-icon file-thumb" :src="thumbnailUrls[thumbnailKey(entry)]" :alt="entry.name" loading="lazy" decoding="async" /><IconFile v-else class="file-icon" />
             <div class="file-name"><strong>{{ entry.name }}</strong><span>{{ entry.isDirectory ? '文件夹' : formatBytes(entry.size) }}</span></div><span class="file-date">{{ formatDate(entry.modifiedAt) }}</span><button class="row-more" @click.stop="openContext($event, entry)">···</button>
@@ -135,6 +136,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { Message, Modal } from '@arco-design/web-vue'
 import { IconApps, IconCloud, IconClose, IconDown, IconFile, IconFolder, IconList, IconLoading, IconSearch, IconSettings, IconUp } from '@arco-design/web-vue/es/icon'
+import { editing, hint, useShortcuts, windowActions } from '@/utils/shortcuts'
 import { Clipboard, Events, System, Window } from '@wailsio/runtime'
 import { ChatService, ImageViewerService, PreviewStreamService, SharedDriveWindowService } from '/#/flyqpro/internal/service'
 import { captureVideoFrame, getOrLoadVideoThumbnail, getVideoThumbnail, putVideoThumbnail, type VideoThumbnailIdentity } from '@/utils/video-thumbnail-cache'
@@ -153,7 +155,7 @@ function readSharedQuery() {
   return { mode: parsedMode, deviceId: requestedDeviceId, embedded: query.get('embedded') === '1', settings: query.get('settings') === '1' }
 }
 const sharedQuery = readSharedQuery()
-const props = withDefaults(defineProps<{ embeddedMode?: boolean; ownerMode?: boolean; friendDeviceId?: string; active?: boolean; preload?: boolean }>(), { embeddedMode: false, ownerMode: true, friendDeviceId: '', active: true, preload: false })
+const props = withDefaults(defineProps<{ embeddedMode?: boolean; ownerMode?: boolean; friendDeviceId?: string; active?: boolean; preload?: boolean; locked?: boolean }>(), { embeddedMode: false, ownerMode: true, friendDeviceId: '', active: true, preload: false })
 const embedded = props.embeddedMode || sharedQuery.embedded
 const mode = ref<SharedMode>(props.embeddedMode ? (props.ownerMode ? 'owner' : props.friendDeviceId ? 'friend' : 'invalid') : sharedQuery.mode)
 const deviceId = props.embeddedMode ? props.friendDeviceId.trim() : sharedQuery.deviceId
@@ -187,6 +189,7 @@ let entriesRequestId = 0
 let themeLoadStarted = false
 const pathParts = computed(() => relativePath.value ? relativePath.value.split('/').filter(Boolean) : [])
 const activeFolder = computed(() => sharedFolders.value.find((folder) => folder.id === activeFolderId.value))
+const filteredFolders = computed(() => sharedFolders.value.filter(folder => folder.name.toLowerCase().includes(search.value.trim().toLowerCase())))
 const filteredEntries = computed(() => { const key = search.value.trim().toLowerCase(); return entries.value.filter((entry) => !key || entry.name.toLowerCase().includes(key)) })
 const selectedFiles = computed(() => entries.value.filter((entry) => selected.has(entry.relativePath) && !entry.isDirectory))
 const transferSummary = computed(() => {
@@ -635,14 +638,15 @@ async function updateDirectoryOpenMode(value: string) {
 async function updateMultiWindow(value: boolean) {
   try { await saveSharedOptions({ sharedDriveMultiWindow: value }); Message.success('共享盘窗口设置已更新') } catch (error: any) { Message.error(error?.message || '更新共享盘窗口设置失败') }
 }
-function openAllShared() { activeFolderId.value = ''; relativePath.value = ''; entries.value = []; selected.clear(); resetThumbnailState(); closeContext() }
+function openAllShared() { closeSearch(); activeFolderId.value = ''; relativePath.value = ''; entries.value = []; selected.clear(); resetThumbnailState(); closeContext() }
 function openFolderRoot() { if (!activeFolderId.value) return; relativePath.value = ''; selected.clear(); resetThumbnailState(); void loadEntries() }
-function openFolder(folder: SharedFolder) { activeFolderId.value = folder.id; relativePath.value = ''; selected.clear(); resetThumbnailState(); closeContext(); void loadEntries() }
+function openFolder(folder: SharedFolder) { closeSearch(); activeFolderId.value = folder.id; relativePath.value = ''; selected.clear(); resetThumbnailState(); closeContext(); void loadEntries() }
 function handleEntryClick(entry: Entry) { if (entry.isDirectory && sharedOptions.directoryOpenMode === 'single') void openPath(entry.relativePath) }
 function handleEntryDoubleClick(entry: Entry) { if (entry.isDirectory) { if (sharedOptions.directoryOpenMode === 'double') void openPath(entry.relativePath); return } void preview(entry) }
 async function openPath(path: string) {
 	if (!activeFolderId.value) return
 	relativePath.value = path
+  closeSearch()
   resetThumbnailState()
   await loadEntries()
 }
@@ -714,10 +718,32 @@ async function preview(entry: Entry) {
     else Message.warning('共享窗口参数无效')
   } catch (error: any) { Message.error(error?.message || '打开预览失败') }
 }
-function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape') closeContext()
-  if (!embedded && isMac.value && event.metaKey && event.key.toLowerCase() === 'w') { event.preventDefault(); closeWindow() }
+const searchBox = ref<HTMLInputElement>()
+function findFiles() {
+  searchVisible.value = true
+  void nextTick(() => { searchBox.value?.focus(); searchBox.value?.select() })
 }
+function closeSearch() { searchVisible.value = false; search.value = '' }
+function openSelected(e: KeyboardEvent) {
+  if (editing(e.target) || (e.target instanceof Element && e.target.closest('button')) || loading.value) return false
+  const path = e.target instanceof HTMLElement ? e.target.dataset.thumbnailPath : undefined
+  const entry = filteredEntries.value.find(item => path ? item.relativePath === path : selected.size === 1 && selected.has(item.relativePath))
+  if (!entry || context.visible) return false
+  if (entry.isDirectory) void openPath(entry.relativePath)
+  else void preview(entry)
+}
+if (!embedded) useShortcuts(windowActions(closeWindow))
+useShortcuts({
+  searchFiles: findFiles,
+  refresh: () => { if (!loading.value) void refresh() },
+  parent: e => { if (editing(e.target)) return false; goParent() },
+  openEntry: openSelected,
+  closeMenu: () => {
+    if (context.visible) closeContext()
+    else if (searchVisible.value || search.value) closeSearch()
+    else return false
+  },
+}, () => props.active && !props.locked && !settingsPage.value)
 function handlePointerDown(event: PointerEvent) {
   closeContext()
   const target = event.target
@@ -742,8 +768,8 @@ watch(() => props.active, (active) => {
   ensureSharedActive()
 })
 watch(() => props.preload, () => ensureSharedActive())
-onMounted(() => { try { isMac.value = System.IsMac() } catch {} thumbnailObserver = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((items) => { for (const item of items) { if (!item.isIntersecting) continue; const path = (item.target as HTMLElement).dataset.thumbnailPath || ''; const entry = filteredEntries.value.find((candidate) => candidate.relativePath === path); if (entry) enqueueThumbnail(entry); thumbnailObserver?.unobserve(item.target) } }, { root: document.querySelector('.file-list'), rootMargin: '160px' }) : undefined; resetViewState(); window.addEventListener('pointerdown', handlePointerDown); window.addEventListener('keydown', handleKeydown); cancelSharedEvents = Events.On('chat:shared-progress', handleTransferEvent); const cancelStatsEvent = Events.On('chat:shared-stats-updated', (event: any) => { const status = event?.data ?? event; if (mode.value === 'owner' && status) { Object.assign(settings, status); if (Array.isArray(status.folders)) sharedFolders.value = status.folders as SharedFolder[] } }); const previousCancel = cancelSharedEvents; cancelSharedEvents = () => { previousCancel?.(); cancelStatsEvent?.() }; cancelThemeEvent = Events.On('chat:profile-updated', (event: any) => { const profile = event?.data ?? event; const hiddenFilesChanged = sharedOptions.showHiddenFiles !== (profile?.showHiddenFiles === true); applySharedOptions(profile); if (profile?.theme) applyTheme(profile.theme); else void loadTheme(); if (hiddenFilesChanged && !settingsPage.value) void refresh(true) }); ensureSharedActive() })
-onBeforeUnmount(() => { entriesRequestId++; refreshPromise = undefined; window.removeEventListener('pointerdown', handlePointerDown); window.removeEventListener('keydown', handleKeydown); thumbnailObserver?.disconnect(); thumbnailObserver = undefined; resetThumbnailState(); cancelSharedEvents?.(); cancelThemeEvent?.() })
+onMounted(() => { try { isMac.value = System.IsMac() } catch {} thumbnailObserver = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((items) => { for (const item of items) { if (!item.isIntersecting) continue; const path = (item.target as HTMLElement).dataset.thumbnailPath || ''; const entry = filteredEntries.value.find((candidate) => candidate.relativePath === path); if (entry) enqueueThumbnail(entry); thumbnailObserver?.unobserve(item.target) } }, { root: document.querySelector('.file-list'), rootMargin: '160px' }) : undefined; resetViewState(); window.addEventListener('pointerdown', handlePointerDown); cancelSharedEvents = Events.On('chat:shared-progress', handleTransferEvent); const cancelStatsEvent = Events.On('chat:shared-stats-updated', (event: any) => { const status = event?.data ?? event; if (mode.value === 'owner' && status) { Object.assign(settings, status); if (Array.isArray(status.folders)) sharedFolders.value = status.folders as SharedFolder[] } }); const previousCancel = cancelSharedEvents; cancelSharedEvents = () => { previousCancel?.(); cancelStatsEvent?.() }; cancelThemeEvent = Events.On('chat:profile-updated', (event: any) => { const profile = event?.data ?? event; const hiddenFilesChanged = sharedOptions.showHiddenFiles !== (profile?.showHiddenFiles === true); applySharedOptions(profile); if (profile?.theme) applyTheme(profile.theme); else void loadTheme(); if (hiddenFilesChanged && !settingsPage.value) void refresh(true) }); ensureSharedActive() })
+onBeforeUnmount(() => { entriesRequestId++; refreshPromise = undefined; window.removeEventListener('pointerdown', handlePointerDown); thumbnailObserver?.disconnect(); thumbnailObserver = undefined; resetThumbnailState(); cancelSharedEvents?.(); cancelThemeEvent?.() })
 </script>
 
 <style scoped lang="less">
@@ -866,4 +892,5 @@ onBeforeUnmount(() => { entriesRequestId++; refreshPromise = undefined; window.r
 .settings-note { width:min(760px,100%); margin:14px auto; color:var(--muted); font-size:12px; }
 .settings-back { display:block; width:min(760px,100%); margin:0 auto; padding:8px 12px; border:1px solid var(--line); border-radius:var(--fp-radius-sm); background:var(--surface); color:inherit; cursor:pointer; text-align:left; }
 .settings-back:hover { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)); color:var(--accent); }
+.file-row:focus-visible, .thumb-card:focus-visible { outline: 2px solid #5184e9; outline-offset: -2px; }
 </style>

@@ -2,21 +2,21 @@
   <div class="chat-app" :class="{ 'theme-dark': isDark, 'is-mac': isMac, 'is-windows': !isMac }" @contextmenu="handleAppContextMenu">
     <div v-if="isMac" class="window-drag-region" aria-hidden="true"></div>
     <div v-if="isMac" class="mac-window-controls" aria-label="macOS 窗口控制">
-      <button type="button" class="mac-control close" title="最小化" aria-label="最小化" @click.stop="closeWindow"></button>
-      <button type="button" class="mac-control minimise" title="最小化" @click.stop="minimiseWindow"></button>
-      <button type="button" class="mac-control maximise" title="最大化" @click.stop="toggleMaximise"></button>
+      <button type="button" class="mac-control close" :title="hint('close')" aria-label="最小化" @click.stop="closeWindow"></button>
+      <button type="button" class="mac-control minimise" :title="hint('minimize')" @click.stop="minimiseWindow"></button>
+      <button type="button" class="mac-control maximise" :title="hint('maximize')" @click.stop="toggleMaximise"></button>
     </div>
     <aside class="rail" :class="{ 'is-locked': store.attachmentMigration.active }">
       <button class="profile-button" :class="{ active: section === 'settings' }" @click="selfAvatarPreviewVisible = true" @keydown.enter.space.prevent="selfAvatarPreviewVisible = true" :disabled="store.attachmentMigration.active" aria-label="放大我的头像" title="放大头像">
         <div class="avatar large" :style="avatarStyle(store.profile.nickname, store.profile.avatarData)">{{ store.profile.avatarData ? '' : initials(store.profile.nickname) }}</div>
       </button>
       <nav class="rail-nav">
-        <button :class="{ active: section === 'friends' }" @click="enterFriends" :disabled="store.attachmentMigration.active" aria-label="好友"><icon-user-group /><small>好友</small><b v-if="totalUnreadCount" class="rail-unread-badge">{{ unreadLabel(totalUnreadCount) }}</b></button>
-        <button :class="{ active: section === 'discover' }" @click="openDiscover" :disabled="store.attachmentMigration.active" aria-label="发现"><icon-search /><small>发现</small><b v-if="store.pendingRequests.length">{{ store.pendingRequests.length }}</b></button>
-        <button :class="{ active: section === 'favorites' }" @click="openFavorites" :disabled="store.attachmentMigration.active" aria-label="收藏"><icon-bookmark /><small>收藏</small></button>
-        <button :class="{ active: section === 'shared' }" @click="openSharedDrive" :disabled="store.attachmentMigration.active" aria-label="共享"><icon-cloud /><small>共享</small></button>
+        <button :class="{ active: section === 'friends' }" @click="enterFriends" :disabled="store.attachmentMigration.active" aria-label="好友" :title="hint('friends')"><icon-user-group /><small>好友</small><b v-if="totalUnreadCount" class="rail-unread-badge">{{ unreadLabel(totalUnreadCount) }}</b></button>
+        <button :class="{ active: section === 'discover' }" @click="openDiscover" :disabled="store.attachmentMigration.active" aria-label="发现" :title="hint('discover')"><icon-search /><small>发现</small><b v-if="store.pendingRequests.length">{{ store.pendingRequests.length }}</b></button>
+        <button :class="{ active: section === 'favorites' }" @click="openFavorites" :disabled="store.attachmentMigration.active" aria-label="收藏" :title="hint('favorites')"><icon-bookmark /><small>收藏</small></button>
+        <button :class="{ active: section === 'shared' }" @click="openSharedDrive" :disabled="store.attachmentMigration.active" aria-label="共享" :title="hint('shared')"><icon-cloud /><small>共享</small></button>
       </nav>
-      <button class="rail-settings" :class="{ active: section === 'settings' }" @click="openSettings('general')" :disabled="store.attachmentMigration.active" aria-label="设置"><icon-settings /><small>设置</small></button>
+      <button class="rail-settings" :class="{ active: section === 'settings' }" @click="openSettings('general')" :disabled="store.attachmentMigration.active" aria-label="设置" :title="hint('settings')"><icon-settings /><small>设置</small></button>
     </aside>
     <Transition name="peer-info">
       <aside v-if="showPeerInfo && activePeer" class="info-pane info-overlay" @click.stop>
@@ -49,7 +49,7 @@
 
     <section v-show="section === 'friends'" class="workspace">
       <aside class="list-pane" :style="{ width: `${friendsWidth}px`, flexBasis: `${friendsWidth}px` }">
-        <div class="pane-title friend-pane-title"><a-input v-model="friendSearch" class="friend-search" placeholder="搜索好友" allow-clear size="small"><template #prefix><icon-search /></template></a-input><button class="icon-button" @click="openDiscover" title="发现好友"><icon-plus /></button></div>
+        <div class="pane-title friend-pane-title"><a-input v-model="friendSearch" class="friend-search" :title="hint('find')" placeholder="搜索好友" allow-clear size="small"><template #prefix><icon-search /></template></a-input><button class="icon-button" @click="openDiscover" title="发现好友"><icon-plus /></button></div>
         <div class="list-scroll" @scroll="closeAllContextMenus">
           <button v-for="peer in filteredFriends" v-memo="[peer.deviceId, store.activePeerId, peer.remark, peer.nickname, peer.avatarData, peer.platform, peer.osVersion, peer.online, peer.friendshipState, peer.relation, conversationForPeer(peer.deviceId)?.lastMessage, conversationForPeer(peer.deviceId)?.lastMessageAt, conversationForPeer(peer.deviceId)?.unreadCount, conversationForPeer(peer.deviceId)?.pinned]" :key="peer.deviceId" class="peer-row" :class="{ selected: store.activePeerId === peer.deviceId, pinned: conversationForPeer(peer.deviceId)?.pinned }" @click="selectPeer(peer)" @contextmenu.prevent.stop="openPeerMenu($event, peer)">
             <div class="avatar" :style="avatarStyle(peer.nickname, peer.avatarData)">{{ peer.avatarData ? '' : initials(peer.nickname) }}<i :class="{ online: peer.online }" /></div>
@@ -62,7 +62,7 @@
       <main class="conversation" v-if="activePeer" :style="{ '--composer-height': `${composerTotalHeight}px` }">
         <header class="conversation-head">
           <div class="head-peer"><strong class="nickname-ellipsis">{{ activePeer.remark || activePeer.nickname }}</strong><span class="head-status" :class="{ onlineText: activePeer.online }"><i :class="{ online: activePeer.online }" />{{ activePeer.online ? '在线' : '离线' }} · {{ activePeer.platform }}</span></div>
-          <a-button type="text" aria-label="好友资料" title="好友资料" @pointerdown.prevent.stop="togglePeerInfo" @keydown.enter.space.prevent="togglePeerInfo"><icon-more /></a-button>
+          <a-button type="text" aria-label="好友资料" :title="hint('info')" @pointerdown.prevent.stop="togglePeerInfo" @keydown.enter.space.prevent="togglePeerInfo"><icon-more /></a-button>
         </header>
         <div v-if="fileDropIndicatorVisible" class="conversation-file-drop-indicator" aria-hidden="true"><div class="conversation-file-drop-card"><span class="conversation-file-drop-icon">↓</span><strong>松开以添加文件</strong><small>文件会加入输入框，不会立即发送</small></div></div>
         <div class="message-scroll" ref="messageScroll" :class="{ 'is-drag-selecting': dragSelectActive, 'is-selection-mode': selectionMode }" @scroll="onMessageScroll" @wheel.passive="onTimelineWheel" @pointerdown="handleMessageAreaPointerDown" @touchstart="handleMessageAreaPointerDown" @click="handleMessageAreaClick" @dragstart.prevent>
@@ -220,14 +220,14 @@
         <div class="horizontal-resizer" @pointerdown="startResize('composer', $event)" title="调整输入框高度" />
         <footer class="composer" :class="{ 'composer-disabled': !activePeerCanSend && !selectionMode }" :style="{ height: `${composerTotalHeight}px` }">
           <div v-show="!selectionMode" class="composer-normal-content">
-            <div class="composer-tools"><button class="emoji-toggle" title="表情" :disabled="!activePeerCanSend" @mousedown.prevent.stop="emojiOpen = !emojiOpen" @keydown.enter.space.prevent="emojiOpen = !emojiOpen"><icon-face-smile-fill /></button><button title="附件" :disabled="!activePeerCanSend" @mousedown.prevent.stop="pickFile" @keydown.enter.space.prevent="pickFile"><icon-folder /></button><button title="打开好友共享盘" :disabled="!activePeerCanSend" @mousedown.prevent.stop="openFriendSharedDrive" @keydown.enter.space.prevent="openFriendSharedDrive"><icon-cloud /></button></div>
+            <div class="composer-tools"><button class="emoji-toggle" :title="hint('emoji')" :disabled="!activePeerCanSend" @mousedown.prevent.stop="emojiOpen = !emojiOpen" @keydown.enter.space.prevent="emojiOpen = !emojiOpen"><icon-face-smile-fill /></button><button :title="hint('file')" :disabled="!activePeerCanSend" @mousedown.prevent.stop="pickFile" @keydown.enter.space.prevent="pickFile"><icon-folder /></button><button :title="hint('friendDrive')" :disabled="!activePeerCanSend" @mousedown.prevent.stop="openFriendSharedDrive" @keydown.enter.space.prevent="openFriendSharedDrive"><icon-cloud /></button></div>
             <div class="emoji-panel" :class="{ 'is-open': emojiOpen }" :aria-hidden="!emojiOpen" @pointerdown.stop><button v-for="emoji in emojis" :key="emoji" @pointerdown.prevent.stop="selectEmoji(emoji)" @keydown.enter.prevent.stop="selectEmoji(emoji)">{{ emoji }}</button></div>
             <div v-if="pendingFiles.length || pendingImages.length" class="pending-files" :style="{ height: `${pendingComposerListHeight}px` }"><div v-for="(file, index) in pendingFiles" :key="file.id" class="pending-file"><icon-file /><span :title="file.path">{{ file.name }}</span><small>{{ formatBytes(file.size) }}</small><button type="button" title="移除文件" @click="pendingFiles.splice(index, 1)"><icon-close /></button></div><div v-for="(image, index) in pendingImages" :key="image.id" class="pending-image"><img :src="image.src" /><button @click="pendingImages.splice(index, 1)"><icon-close /></button></div></div>
             <div v-if="quoteMessageId" class="composer-quote" role="status"><div><strong>引用消息 · {{ quoteKindLabel }}</strong><span>{{ quoteContent }}</span></div><button type="button" aria-label="取消引用" title="取消引用" @click="clearQuote"><icon-close /></button></div>
             <div class="composer-editor">
-              <textarea ref="composerInput" v-model="draft" :disabled="!activePeerCanSend" :placeholder="composerPlaceholder" @focus="handleComposerFocus" @pointerdown="markActiveRead" @paste="handlePaste" @keydown="watchPasteShortcut" @keydown.enter.exact.prevent.stop="sendMessage" />
+              <textarea ref="composerInput" v-model="draft" :disabled="!activePeerCanSend" :placeholder="composerPlaceholder" @focus="handleComposerFocus" @pointerdown="markActiveRead" @paste="handlePaste" @keydown="composerKeydown" />
             </div>
-            <div class="composer-foot"><a-button type="primary" :loading="sendingMessage" :disabled="readingImages > 0 || sendingMessage || !activePeerCanSend || (!draft.trim() && !pendingImages.length && !pendingFiles.length)" @click="sendMessage">发送</a-button></div>
+            <div class="composer-foot"><a-button :title="hint('send')" type="primary" :loading="sendingMessage" :disabled="readingImages > 0 || sendingMessage || !activePeerCanSend || (!draft.trim() && !pendingImages.length && !pendingFiles.length)" @click="sendMessage">发送</a-button></div>
           </div>
           <div v-show="selectionMode" class="composer-selection-content" role="toolbar" aria-label="消息多选工具">
             <div class="selection-summary"><strong>已选 {{ selectedMessageIds.size }} 条</strong><button type="button" class="selection-select-all" :disabled="selectionActionBusy" @click="toggleSelectAll">{{ allMessagesSelected ? '取消全选' : '全选' }}</button></div>
@@ -268,6 +268,7 @@
       <SharedDrivePage
         :key="`${sharedEmbeddedMode}:${sharedEmbeddedDeviceId}`"
         embedded-mode
+        :locked="store.attachmentMigration.active"
         :owner-mode="sharedEmbeddedMode === 'owner'"
         :friend-device-id="sharedEmbeddedDeviceId"
         :active="section === 'shared'"
@@ -304,11 +305,12 @@
     </section>
 
     <section v-if="mountedSections.settings" v-show="section === 'settings'" class="settings-shell">
-      <header class="settings-head"><div><h2>设置</h2><p>管理个人资料、网络和应用行为</p></div><div class="settings-tabs"><button :class="{ active: settingsTab === 'general' }" @click="settingsTab = 'general'">通用</button><button :class="{ active: settingsTab === 'network' }" @click="settingsTab = 'network'">网络</button><button :class="{ active: settingsTab === 'device' }" @click="settingsTab = 'device'">设备信息</button><button :class="{ active: settingsTab === 'about' }" @click="settingsTab = 'about'">关于</button></div></header>
+      <header class="settings-head"><div><h2>设置</h2><p>管理个人资料、网络和应用行为</p></div><div class="settings-tabs"><button :class="{ active: settingsTab === 'general' }" @click="settingsTab = 'general'">通用</button><button :class="{ active: settingsTab === 'network' }" @click="settingsTab = 'network'">网络</button><button :class="{ active: settingsTab === 'device' }" @click="settingsTab = 'device'">设备信息</button><button :title="hint('help')" :class="{ active: settingsTab === 'shortcuts' }" @click="settingsTab = 'shortcuts'">快捷键</button><button :class="{ active: settingsTab === 'about' }" @click="settingsTab = 'about'">关于</button></div></header>
       <div class="settings-panel">
         <main class="settings-content" v-if="settingsTab === 'general'"><section class="setting-card profile-card"><button class="avatar-upload" type="button" title="更换头像" @click="chooseAvatar"><div class="avatar huge" :style="avatarStyle(editProfile.nickname, editProfile.avatarData)">{{ editProfile.avatarData ? '' : initials(editProfile.nickname) }}</div><span class="avatar-camera"><icon-camera /></span></button><div class="profile-edit"><a-input v-model="editProfile.nickname" label="昵称" :maxlength="10" @blur="syncNickname" @keyup.enter.prevent="saveProfile" /><p>昵称最多 10 个字符。</p><p>没有自定义头像时，系统会根据设备 ID 生成稳定头像。</p><div class="profile-buttons"><a-button type="primary" @mousedown.prevent="saveProfile">保存</a-button></div></div></section><section class="setting-card"><h3>外观</h3><div class="setting-line"><div><strong>主题</strong><span>选择应用的颜色主题</span></div><a-select v-model="editProfile.theme" style="width: 170px" @change="saveTheme"><a-option value="light">亮色</a-option><a-option value="dark">暗色</a-option><a-option value="system">跟随系统</a-option></a-select></div></section><section class="setting-card"><h3>隐私与启动</h3><div class="setting-line"><div><strong>允许被发现</strong><span>关闭后，局域网设备无法在发现列表看到你</span></div><a-switch v-model="editProfile.discoverable" @change="saveProfile(false)" /></div><div class="setting-line"><div><strong>开机启动</strong><span>登录系统后自动启动 FlyQPro</span></div><a-switch v-model="editProfile.launchAtStartup" @change="toggleStartup" /></div><div class="setting-line"><div><strong>自动保存附件</strong><span>关闭后，收到图片和文件需要手动选择接收、另存或拒绝</span></div><a-switch v-model="editProfile.autoSave" @change="saveProfile(false)" /></div></section><section class="setting-card"><h3>文件</h3><div class="setting-line"><div><strong>保存路径</strong><span class="path">{{ editProfile.fileSavePath || '未设置' }}</span></div><div class="path-actions"><a-button @click="chooseDirectory" :disabled="store.attachmentMigration.active">选择目录</a-button><a-button @click="resetAttachmentPath" :disabled="store.attachmentMigration.active || isDefaultPath" title="恢复为 FlyQPro 默认附件目录">重置</a-button></div></div></section><section class="setting-card"><h3>共享盘</h3><div class="setting-line"><div><strong>共享盘多窗打开</strong><span>开启后使用独立窗口，关闭后嵌入当前应用窗口</span></div><a-switch v-model="editProfile.sharedDriveMultiWindow" @change="saveProfile(false)" /></div></section></main>
       <main class="settings-content" v-else-if="settingsTab === 'network'"><section class="setting-card network-card"><div class="network-summary"><div class="network-dot" :class="store.network.status" /><div><strong>{{ store.network.status === 'normal' ? '网络正常' : '网络需要检查' }}</strong><span>{{ store.network.localIps.join('、') || '尚未获取局域网地址' }}</span></div><a-button type="primary" @click="runDiagnostic">网络诊断</a-button></div><div class="diagnostic-list" v-if="diagnostic"><div v-for="item in diagnostic.items" :key="item.name" class="diagnostic-row"><span :class="['diagnostic-icon', item.status]">{{ item.status === 'ok' ? '✓' : '!' }}</span><div><strong>{{ item.name }}</strong><span>{{ item.detail }} · {{ item.status === 'ok' ? '正常' : item.advice }}</span></div></div></div></section><section class="setting-card"><h3>监听信息</h3><div class="setting-line"><div><strong>UDP 发现端口</strong><span>用于局域网设备发现</span></div><code>{{ store.network.discoveryPort }}</code></div><div class="setting-line"><div><strong>TCP 发现端口</strong><span>UDP 不可用时的设备发现</span></div><code>{{ store.network.discoveryPort }}</code></div><div class="setting-line"><div><strong>TCP/TLS 聊天端口</strong><span>用于好友连接和消息传输</span></div><code>{{ store.network.chatPort || '启动中' }}</code></div><div class="setting-line"><div><strong>设备状态</strong><span>{{ store.network.peerCount }} 台已发现，{{ store.network.onlineCount }} 台在线</span></div><a-button @click="refreshPeers">重新扫描</a-button></div></section></main>
         <main class="settings-content" v-else-if="settingsTab === 'device'"><section class="setting-card device-card"><div class="device-card-head"><div><span class="device-eyebrow">本机身份</span><h3>设备信息</h3><p>用于局域网发现与加密连接的本机凭据</p></div><span class="device-badge"><i />本机</span></div><div class="device-fields"><label><span class="device-field-label"><i class="device-field-icon">⌘</i>平台</span><strong>{{ deviceInfo?.platform || '未知' }}</strong></label><label><span class="device-field-label"><i class="device-field-icon">▣</i>操作系统</span><strong>{{ deviceInfo?.osVersion || '未知' }}</strong></label><label><span class="device-field-label"><i class="device-field-icon">◈</i>通讯协议</span><strong>{{ deviceInfo?.protocolName || 'dzhgo' }}/{{ deviceInfo?.protocolMajor || 2 }}.0</strong></label><label><span class="device-field-label"><i class="device-field-icon">ID</i>设备 ID</span><strong class="mono">{{ deviceInfo?.deviceId || '尚未生成' }}</strong></label><label><span class="device-field-label"><i class="device-field-icon">✓</i>证书指纹</span><strong class="mono">{{ deviceInfo?.certificateFingerprint || '尚未生成' }}</strong></label></div><div class="device-card-foot">设备身份信息仅保存在本机，用于验证局域网连接安全性。</div></section></main>
+        <main class="settings-content" v-else-if="settingsTab === 'shortcuts'"><ShortcutsPanel /></main>
         <main class="settings-content" v-else><section class="setting-card about-card"><div class="brand-mark">✦</div><h2 class="about-chinese-name">飞秋Pro</h2><p class="about-english-name">FlyQPro</p><p>局域网点对点聊天工具</p><div class="about-rows"><span>应用版本<strong>{{ appVersion || '未知' }}</strong></span><span>协议版本<strong>{{ deviceInfo?.protocolName || 'dzhgo' }}/{{ deviceInfo?.protocolMajor || 2 }}.0</strong></span><span>技术栈<strong>Go · Wails v3 · Vue 3 · TypeScript · Arco Design · SQLite</strong></span><span>技术支持<strong>广州大智汇信息科技有限公司</strong></span><span>数据存储<strong>本地 SQLite</strong></span><div class="about-link-row"><span>开源仓库</span><div class="repo-links">
   <button v-for="repo in repositories" :key="repo.name" type="button" class="repo-link"
     :title="repo.url" @click="Browser.OpenURL(repo.url)">{{ repo.name }} <icon-export /></button>
@@ -341,6 +343,8 @@ import { IconBookmark, IconCamera, IconCheckCircle, IconClose, IconCloseCircle, 
 import { Browser, Events, System, Window } from '@wailsio/runtime'
 import { AppBadgeService, ChatService, ClipboardService, UpdateService, ImageViewerService, SharedDriveWindowService } from '/#/flyqpro/internal/service'
 import { useChatStore } from '@/store/modules/chat'
+import ShortcutsPanel from './ShortcutsPanel.vue'
+import { composing, hint, matches, modalOpen, useCopy, useShortcuts, windowActions } from '@/utils/shortcuts'
 import UpdatePanel from './UpdatePanel.vue'
 import FavoritesPage from '../favorites/index.vue'
 import SharedDrivePage from '../shared-drive/index.vue'
@@ -406,7 +410,26 @@ let transferVisualFrame = 0
 const emojis = [...new Set('😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🫡 🤭 🫢 🤫 🤥 😶 😐 😑 😬 🫠 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 🤡 💩 👻 💀 ☠️ 👽 👾 🤖 🎃 😺 😸 😹 😻 😼 😽 🙀 😿 😾 👋 🤚 🖐️ ✋ 🖖 👌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🙏 ✍️ 💅 🤝 💪 🦾 🖕 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📛 🚫 ⛔ 📵 🚯 🚳 🚷 🔞 📶 🚸 ⚠️ 🔱 ♻️ ✅ ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🆚 🆗 🆕 🆓 🆒 🆘 🛑 ⛽ 🚧 🔰 ♻️ 💯 🔥 ✨ ⭐ 🌟 💫 💥 💢 💦 💨 🕳️ 💬 👁️‍🗨️ 🗨️ 🗯️ 💭 💤 🎉 🎊 🎈 🎁 🎀 🎂 🍰 🥂 🍻 ☕ 🍵 🧋 🍺 🍷 🥤 🍔 🍟 🍕 🌮 🍣 🍜 🍎 🍉 🍓 🥑 ⚽ 🏀 🏈 ⚾ 🎾 🏐 🏓 🥊 🏆 🥇 🎮 🎲 🎵 🎶 🎸 🎹 🎤 📷 📸 💻 🖥️ ⌚ 📱 💡 🔋 🔌 💰 💎 🚗 ✈️ 🚀 🛸 🏠 🏢 🌈 ☀️ 🌙 ⛅ ❄️ ☔ 🌊 🌍'.split(' '))]
 type PendingImage = { id: number; src: string }
 const pendingImages = ref<PendingImage[]>([])
-const imageDrafts = new Map<string, PendingImage[]>()
+type Draft = {
+  text: string; images: PendingImage[]; files: PendingFile[]
+  quote: string; content: string; kind: string
+}
+const drafts = new Map<string, Draft>()
+function emptyDraft(): Draft {
+  return { text: '', images: [], files: [], quote: '', content: '', kind: '文本' }
+}
+function inactiveDraft(id: string) {
+  if (!drafts.has(id)) drafts.set(id, emptyDraft())
+  return drafts.get(id)!
+}
+function restoreDraft(state: Draft) {
+  draft.value = state.text
+  pendingImages.value = state.images
+  pendingFiles.value = state.files
+  quoteMessageId.value = state.quote
+  quoteContent.value = state.content
+  quoteKindLabel.value = state.kind
+}
 const readingImages = ref(0)
 let nextImageId = 0
 let pasteSequence = 0
@@ -505,12 +528,16 @@ let menuWarmupPaused = false
 
 const activePeer = computed(() => store.activePeer)
 watch(() => activePeer.value?.deviceId, (id, previous) => {
-  if (previous) {
-    if (pendingImages.value.length) imageDrafts.set(previous, pendingImages.value)
-    else imageDrafts.delete(previous)
+  if (previous && (draft.value || pendingImages.value.length || pendingFiles.value.length || quoteMessageId.value)) {
+    drafts.set(previous, {
+      text: draft.value, images: pendingImages.value, files: pendingFiles.value,
+      quote: quoteMessageId.value, content: quoteContent.value, kind: quoteKindLabel.value,
+    })
   }
-  pendingImages.value = (id && imageDrafts.get(id)) || []
-  if (id) imageDrafts.delete(id)
+  restoreDraft((id && drafts.get(id)) || emptyDraft())
+  if (id) drafts.delete(id)
+  emojiOpen.value = false
+  ++pasteSequence
 }, { flush: 'sync' })
 const conversationVisible = computed(() => section.value === 'friends' && Boolean(activePeer.value))
 const activePeerIsFriend = computed(() => {
@@ -912,7 +939,11 @@ function enterFriends() {
     userNearBottom.value = true
   }
 }
-function openSettings(tab: string) { if (switchSection('settings')) settingsTab.value = tab }
+function openSettings(tab: string) {
+  if (store.attachmentMigration.active) return
+  if (section.value === 'settings' || switchSection('settings')) settingsTab.value = tab
+}
+watch(settingsTab, () => nextTick(() => document.querySelector('.settings-panel')?.scrollTo(0, 0)))
 async function saveProfile(showMessage = true) { editProfile.nickname = normalizeNickname(editProfile.nickname); try { const profile = await ChatService.UpdateProfile({ ...editProfile }); store.$patch({ profile: { ...store.profile, ...profile } }); Object.assign(editProfile, profile); applyTheme(profile.theme); await refreshMyQRCode(); if (showMessage) Message.success('设置已保存') } catch (error: any) { Message.error(error?.message || '保存失败') } }
 async function saveTheme(theme: string) {
   const normalized = ["light", "dark", "system"].includes(theme) ? theme : "system"
@@ -1094,13 +1125,11 @@ async function sendMessage() {
   } catch (error: any) {
     // Restore the consumed draft only when the user did not start composing a
     // new one while the original request was running.
-    if (!draft.value && !pendingImages.value.length && !pendingFiles.value.length && activePeer.value?.deviceId === peer.deviceId) {
-      draft.value = content
-      quoteMessageId.value = quotedMessageId
-      quoteContent.value = quotedContent
-      quoteKindLabel.value = quotedKindLabel
-      pendingImages.value = images
-      pendingFiles.value = files
+    const unsent = { text: content, quote: quotedMessageId, content: quotedContent, kind: quotedKindLabel, images, files }
+    if (activePeer.value?.deviceId !== peer.deviceId) {
+      if (!drafts.has(peer.deviceId)) drafts.set(peer.deviceId, unsent)
+    } else if (!draft.value && !pendingImages.value.length && !pendingFiles.value.length && !quoteMessageId.value) {
+      restoreDraft(unsent)
     }
     Message.error(error?.message || '发送失败')
   } finally {
@@ -1130,12 +1159,20 @@ function queuePaste(peer: string, files: File[]) {
     const images = batch.images.map(src => ({ id: ++nextImageId, src }))
     if (!images.length) return
     if (activePeer.value?.deviceId === peer) pendingImages.value.push(...images)
-    else imageDrafts.set(peer, [...(imageDrafts.get(peer) || []), ...images])
+    else inactiveDraft(peer).images.push(...images)
   }).catch(error => { Message.error(error?.message || String(error)) })
     .finally(() => { readingImages.value-- })
 }
-function watchPasteShortcut(event: KeyboardEvent) {
-  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'v') return
+function composerKeydown(event: KeyboardEvent) {
+  if (composing(event) || event.defaultPrevented) return
+  if (matches(event, 'send')) {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat && !modalOpen() && !deleteConfirm.visible && !store.attachmentMigration.active) void sendMessage()
+    return
+  }
+  // Shift+Enter and text paste retain native textarea editing and undo.
+  if (!matches(event, 'paste')) return
   const peer = activePeer.value?.deviceId
   if (!peer || !activePeerCanSend.value || event.repeat) return
   // Some WebViews omit paste entirely for a file list.
@@ -1205,17 +1242,22 @@ function updateDesktopForeground() {
   desktopForeground.value = visible
   if (visible) tone.clearPending()
 }
+let picking = false
 async function pickFile() {
-  if (!activePeerCanSend.value || !activePeer.value) return
-  const files = await ChatService.PickFiles()
-  if (!files?.length) return
-  addPendingPaths(files)
+  const id = activePeer.value?.deviceId
+  if (!id || !activePeerCanSend.value || picking) return
+  picking = true
+  try {
+    const files = await ChatService.PickFiles()
+    if (files?.length && !composerDisposed) addPendingPaths(files, {}, id === activePeer.value?.deviceId ? pendingFiles.value : inactiveDraft(id).files)
+  } catch (error: any) { Message.error(error?.message || '无法选择文件') }
+  finally { picking = false }
 }
 function pendingFileName(path: string) { return path.split(/[\\/]/).filter(Boolean).pop() || path }
-function addPendingPaths(paths: string[], metadata: Partial<PendingFile> = {}) {
+function addPendingPaths(paths: string[], metadata: Partial<PendingFile> = {}, target = pendingFiles.value) {
   paths.filter(Boolean).forEach((path) => {
-    if (pendingFiles.value.some((file) => file.path === path)) return
-    pendingFiles.value.push({ id: `${Date.now()}-${Math.random()}`, path, name: metadata.name || pendingFileName(path), size: metadata.size || 0, mime: metadata.mime || '' })
+    if (target.some((file) => file.path === path)) return
+    target.push({ id: `${Date.now()}-${Math.random()}`, path, name: metadata.name || pendingFileName(path), size: metadata.size || 0, mime: metadata.mime || '' })
   })
 }
 async function retryMessage(message: any) {
@@ -1842,19 +1884,63 @@ function handleAppContextMenu(event: MouseEvent) {
   if (target?.closest('.message-context-menu, .peer-context-menu, .contact-context-menu, .delete-confirm-popover')) return
   closeAllContextMenus()
 }
-function handleContextMenuKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
-  if (selectionMode.value && !selectionActionBusy.value && !messageDeleteConfirm.busy) {
-    event.preventDefault()
-    event.stopPropagation()
-    forwardVisible.value = false
-    messageDeleteConfirm.visible = false
-    closeAllContextMenus()
-    exitMultiSelect()
-    return
-  }
-  closeAllContextMenus()
+function dismissLayer() {
+  if (deleteConfirm.visible) closeDeleteConfirm()
+  else if (messageMenu.visible || peerMenu.visible || contactMenu.visible) closeAllContextMenus()
+  else if (section.value !== 'friends') return false
+  else if (emojiOpen.value) emojiOpen.value = false
+  else if (showPeerInfo.value) closePeerInfo()
+  else if (selectionMode.value && !selectionActionBusy.value) exitMultiSelect()
+  else if (document.activeElement === composerInput.value) composerInput.value?.blur()
+  else return false
 }
+function moveConversation(event: KeyboardEvent, direction: number) {
+  if (selectionMode.value) return false
+  const peers = filteredFriends.value
+  const index = peers.findIndex(peer => peer.deviceId === store.activePeerId)
+  const peer = peers[index === -1 ? (direction > 0 ? 0 : peers.length - 1) : index + direction]
+  if (!peer) return
+  selectPeer(peer)
+  void nextTick(() => document.querySelector('.peer-row.selected')?.scrollIntoView({ block: 'nearest' }))
+}
+const copySelection = useCopy(() => {
+  if (section.value !== 'friends' || !selectionMode.value || !selectedTextMessages.value.length || store.attachmentMigration.active) return false
+  void copySelectedMessages()
+  return true
+})
+useShortcuts({
+  ...windowActions(closeWindow),
+  settings: () => openSettings('general'), help: () => openSettings('shortcuts'),
+  friends: enterFriends, discover: openDiscover, favorites: openFavorites, shared: openSharedDrive,
+}, () => !store.attachmentMigration.active && !deleteConfirm.visible)
+useShortcuts({ escape: dismissLayer }, () => !store.attachmentMigration.active)
+useShortcuts({
+  find: () => {
+    const input = document.querySelector<HTMLInputElement>('.friend-search input')
+    input?.focus()
+    input?.select()
+  },
+  prevChat: e => moveConversation(e, -1), nextChat: e => moveConversation(e, 1),
+  copy: copySelection,
+  focus: () => { if (!selectionMode.value) composerInput.value?.focus() },
+  latest: () => scrollToBottom(false, 'animated'),
+  file: () => { if (!selectionMode.value) void pickFile() },
+  emoji: () => { if (!selectionMode.value && activePeerCanSend.value) emojiOpen.value = !emojiOpen.value },
+  info: () => { if (activePeer.value) togglePeerInfo() },
+  friendDrive: () => { if (activePeerCanSend.value) void openFriendSharedDrive() },
+}, () => section.value === 'friends' && !store.attachmentMigration.active && !deleteConfirm.visible)
+let cancelSettings: (() => void) | undefined
+onMounted(() => {
+  cancelSettings = Events.On('flyq:settings', async (event: any) => {
+    if (modalOpen() || deleteConfirm.visible || store.attachmentMigration.active) return
+    openSettings(event.data === 'shortcuts' ? 'shortcuts' : 'general')
+    await Window.UnMinimise()
+    await Window.Show()
+    await Window.Focus()
+  })
+})
+onBeforeUnmount(() => cancelSettings?.())
+
 function canOpenMessageMenu(message: ChatMessage): boolean {
   return true
 }
@@ -2530,7 +2616,6 @@ watch(() => activePeer.value, (peer, previous) => {
   peerRemark.value = peer?.remark || ''
   if (peer?.deviceId !== previous?.deviceId) {
     exitMultiSelect()
-    clearQuote()
   }
 })
 watch(activePeerCanSend, (canSend) => { if (!canSend) emojiOpen.value = false })
@@ -2583,7 +2668,6 @@ onMounted(async () => {
   window.addEventListener('blur', cancelDragSelection)
   window.addEventListener('pointerdown', unlockNotificationAudio)
   window.addEventListener('keydown', unlockNotificationAudio)
-  window.addEventListener('keydown', handleContextMenuKeydown)
   window.addEventListener('pointerdown', closeContextMenusOnPointerDown)
   window.addEventListener('pointerdown', pauseMenuWarmup, { passive: true })
   window.addEventListener('keydown', pauseMenuWarmup)
@@ -2606,7 +2690,7 @@ onMounted(async () => {
   await load()
   scheduleMenuWarmup()
 })
-onBeforeUnmount(() => { composerDisposed = true; imageDrafts.clear(); saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('keydown', handleContextMenuKeydown); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
+onBeforeUnmount(() => { composerDisposed = true; drafts.clear(); saveActiveScrollPosition(); clearMenuWarmupTask(); menuWarmupQueue = []; cancelDragSelection(); if (transferVisualFrame) cancelAnimationFrame(transferVisualFrame); transferVisualFrame = 0; Object.keys(transferVisualStates).forEach((attachmentId) => delete transferVisualStates[attachmentId]); window.clearTimeout(suppressMessageClickTimer); suppressMessageClickTimer = 0; suppressNextMessageClick.value = false; cancelScrollAnimation(); document.removeEventListener('visibilitychange', updateDesktopForeground); window.removeEventListener('focus', updateDesktopForeground); window.removeEventListener('blur', updateDesktopForeground); window.removeEventListener('blur', cancelDragSelection); window.removeEventListener('pointerdown', unlockNotificationAudio); window.removeEventListener('keydown', unlockNotificationAudio); window.removeEventListener('pointerdown', closeContextMenusOnPointerDown); window.removeEventListener('pointerdown', pauseMenuWarmup); window.removeEventListener('keydown', pauseMenuWarmup); if (handleFileDragState) window.removeEventListener('flyqpro:file-drag-state', handleFileDragState); if (handleBrowserDrop) window.removeEventListener('flyqpro:file-dropped', handleBrowserDrop); cancelNativeDrop?.(); tone.dispose() })
 </script>
 
 <style scoped lang="less">

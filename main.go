@@ -197,6 +197,12 @@ func configureApplicationMenu(app *application.App) {
 		app.Menu.ShowAbout()
 	})
 	appMenu.AddSeparator()
+	appMenu.Add("设置…").SetAccelerator("CmdOrCtrl+,").OnClick(func(_ *application.Context) {
+		if w, ok := app.Window.GetByName("flyqpro-main"); ok {
+			w.EmitEvent("flyq:settings", "general")
+		}
+	})
+	appMenu.AddSeparator()
 	appMenu.AddRole(application.ServicesMenu)
 	appMenu.AddSeparator()
 	appMenu.AddRole(application.Hide)
@@ -207,7 +213,13 @@ func configureApplicationMenu(app *application.App) {
 
 	menu.AddRole(application.FileMenu)
 	menu.AddRole(application.EditMenu)
-	menu.AddRole(application.ViewMenu)
+	// Cmd+R refreshes the shared folder. A WebView reload would lose drafts.
+	view := menu.AddSubmenu("显示")
+	view.AddRole(application.ResetZoom)
+	view.AddRole(application.ZoomIn)
+	view.AddRole(application.ZoomOut)
+	view.AddSeparator()
+	view.AddRole(application.ToggleFullscreen)
 	menu.AddRole(application.WindowMenu)
 	menu.AddRole(application.HelpMenu)
 	app.Menu.Set(menu)

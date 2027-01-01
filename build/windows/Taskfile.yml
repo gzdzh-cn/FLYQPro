@@ -54,7 +54,7 @@ tasks:
     vars:
       ARCH: '{{.ARCH | default ARCH}}'
       WIX_ARCH: '{{if eq .ARCH "arm64"}}arm64{{else}}x64{{end}}'
-      VERSION: '{{.VERSION | default "0.1.5"}}'
+      VERSION: '{{.VERSION | default "0.1.6"}}'
 
   # Release-only task. All three artifacts are signed in one step and the
   # command fails closed when a certificate or signtool is not configured.

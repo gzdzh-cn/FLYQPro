@@ -3,9 +3,10 @@ package service
 import (
 	"encoding/base64"
 	"errors"
-	"flyqpro/internal/platform/clip"
-
 	"strings"
+
+	"flyqpro/internal/chat"
+	"flyqpro/internal/platform/clip"
 )
 
 type ClipboardService struct{ chat *ChatService }
@@ -26,6 +27,43 @@ func (s *ClipboardService) CopyImage(id string) error {
 	if err != nil {
 		return err
 	}
+	return writeClipboardImage(data)
+}
+
+// CopySharedImage resolves the original through the same access checks as preview.
+// The WebView cannot supply an arbitrary local filesystem path.
+func (s *ClipboardService) CopySharedImage(deviceID, folderID, relativePath string) error {
+	if deviceID == "" {
+		folder, err := localSharedFolder(folderID)
+		if err != nil {
+			return err
+		}
+		_, path, err := chat.GetSharedEntry(folder.RootPath, relativePath, false)
+		if err != nil {
+			return err
+		}
+		data, err := clip.File(path)
+		if err != nil {
+			return err
+		}
+		return writeClipboardImage(data)
+	}
+	preview, err := s.chat.GetFriendSharedEntryPreview(deviceID, folderID, relativePath)
+	if err != nil {
+		return err
+	}
+	header, encoded, ok := strings.Cut(preview, ",")
+	if !ok || !strings.HasPrefix(header, "data:image/") || !strings.HasSuffix(header, ";base64") {
+		return errors.New("无法读取共享图片原图")
+	}
+	data, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return err
+	}
+	return writeClipboardImage(data)
+}
+
+func writeClipboardImage(data []byte) error {
 	im, format, err := clip.Decode(data)
 	if err != nil {
 		return err
