@@ -82,7 +82,17 @@
                     <span v-else class="image-pending-placeholder">图片 {{ message.attachmentName || message.content }}</span>
                     <div v-if="imageTransferActive(message)" class="image-transfer-mask" :class="{ 'is-paused': attachmentIsPaused(message) }"><span class="image-progress-ring" :style="imageProgressRingStyle(message)"><strong>{{ transferProgressPercent(message) }}%</strong></span><span class="image-transfer-status">{{ transferProgressLabel(message) }}</span><span class="image-transfer-actions"><button type="button" class="image-transfer-details" @click.stop.prevent="showAttachmentDetails(message)">详情</button><a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button><a-button class="image-transfer-cancel" size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></span></div>
                   </div>
-                  <div v-if="imageTransferTerminal(message)" class="image-transfer-terminal"><div class="image-transfer-terminal-head"><span>{{ transferProgressLabel(message) }}</span><button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button></div><div class="image-transfer-terminal-meta"><span>{{ transferProgressPercent(message) }}%</span><span>已用时间 {{ transferElapsedLabel(message) }}</span><span>{{ transferSpeedLabel(message) }}</span></div></div>
+                  <div v-if="imageTransferTerminal(message)" class="image-transfer-terminal">
+                    <div class="image-transfer-terminal-head">
+                      <span :class="{ 'transfer-error': ['failed', 'rejected'].includes(transferProgressFor(message)?.phase) }">{{ transferProgressLabel(message) }}</span>
+                      <button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button>
+                    </div>
+                    <div class="image-transfer-terminal-meta">
+                      <span class="transfer-percent">{{ transferProgressPercent(message) }}%</span>
+                      <span>已用时间 {{ transferElapsedLabel(message) }}</span>
+                      <span>{{ transferSpeedLabel(message) }}</span>
+                    </div>
+                  </div>
                   <div v-if="attachmentNeedsDecision(message)" class="attachment-actions">
                     <a-button size="mini" type="primary" :loading="attachmentActionBusy(message)" @click.stop.prevent="acceptAttachment(message)">接收</a-button>
                     <a-button size="mini" :loading="attachmentActionBusy(message)" @click.stop.prevent="saveAttachmentAs(message)">另存</a-button>
@@ -102,12 +112,31 @@
                   </div>
                   <div v-if="attachmentAwaitingAcceptance(message)" class="attachment-pending"><span class="attachment-pending-actions"><button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button><a-button size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></span></div>
                 </template>
-                <div v-if="transferProgressVisible(message) && !isImageMessage(message)" class="transfer-progress" :class="{ 'is-awaiting': transferProgressFor(message)?.phase === 'awaiting_acceptance', 'is-paused': attachmentIsPaused(message), 'is-terminal': transferIsTerminal(message) }"><div class="transfer-progress-head"><span class="transfer-progress-speed">{{ transferIsTerminal(message) ? transferProgressLabel(message) : transferSpeedLabel(message) }}</span><span class="transfer-progress-actions"><button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button><template v-if="!transferIsTerminal(message)"><a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button><a-button size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button></template></span></div><div class="transfer-progress-track"><i :style="{ width: `${visualProgressPercent(message)}%` }" /></div><div class="transfer-progress-foot"><span>{{ transferIsTerminal(message) ? `最终进度 ${transferProgressPercent(message)}% · ${transferSpeedLabel(message)}` : `已用时间 ${transferElapsedLabel(message)}` }}</span><span>{{ transferIsTerminal(message) ? `已用时间 ${transferElapsedLabel(message)}` : `剩余 ${transferEtaLabel(message)}` }}</span></div></div>
+                <div v-if="transferProgressVisible(message) && !isImageMessage(message)" class="transfer-progress" :class="{ 'is-awaiting': transferProgressFor(message)?.phase === 'awaiting_acceptance', 'is-paused': attachmentIsPaused(message), 'is-terminal': transferIsTerminal(message) }">
+                  <div class="transfer-progress-head">
+                    <span class="transfer-progress-speed" :class="{ 'transfer-error': ['failed', 'rejected'].includes(transferProgressFor(message)?.phase) }">
+                      {{ transferIsTerminal(message) ? transferProgressLabel(message) : transferSpeedLabel(message) }}
+                    </span>
+                    <span class="transfer-progress-actions">
+                      <button type="button" class="transfer-details-button" @click.stop.prevent="showAttachmentDetails(message)">详情</button>
+                      <template v-if="!transferIsTerminal(message)">
+                        <a-button size="mini" :disabled="!transferPrimaryActionEnabled(message)" :loading="false" @click.stop.prevent="pauseOrResumeAttachment(message)">{{ transferPrimaryActionLabel(message) }}</a-button>
+                        <a-button size="mini" status="danger" :loading="attachmentActionBusy(message)" @click.stop.prevent="cancelAttachment(message)">取消</a-button>
+                      </template>
+                    </span>
+                  </div>
+                  <div class="transfer-progress-track"><i :style="{ width: `${visualProgressPercent(message)}%` }" /></div>
+                  <div class="transfer-progress-foot">
+                    <span v-if="transferIsTerminal(message)">最终进度 <span class="transfer-percent">{{ transferProgressPercent(message) }}%</span> · {{ transferSpeedLabel(message) }}</span>
+                    <span v-else>已用时间 {{ transferElapsedLabel(message) }}</span>
+                    <span>{{ transferIsTerminal(message) ? `已用时间 ${transferElapsedLabel(message)}` : `剩余 ${transferEtaLabel(message)}` }}</span>
+                  </div>
+                </div>
                 <div v-if="attachmentCompletedLocal(message)" class="attachment-complete-actions">
-                  <button v-if="isImageMessage(message)" type="button" @click.stop="copyImageMessage(message)">复制</button>
+                  <button v-if="isImageMessage(message)" type="button" class="attachment-link" @click.stop="copyImageMessage(message)">复制</button>
                   <button type="button" @click.stop="isImageMessage(message) ? activateImage($event, message) : openAttachment(message)">打开</button>
                   <button type="button" @click.stop="revealAttachment(message)">打开文件夹</button>
-                  <button type="button" @click.stop.prevent="showAttachmentDetails(message)">详情</button>
+                  <button type="button" class="attachment-link" @click.stop.prevent="showAttachmentDetails(message)">详情</button>
                 </div>
                 <div v-if="transferDetailsActionVisible(message)" class="attachment-transfer-details-action"><button type="button" @click.stop.prevent="showAttachmentDetails(message)">详情</button></div>
               </template>
@@ -117,7 +146,7 @@
               </template>
               <div class="message-footer">
                 <button v-if="message.kind === 'text'" type="button" class="message-copy" @click.stop="copyTextMessage(message)">复制</button>
-                <small>{{ formatTime(message.createdAt) }}<template v-if="messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) && (message.kind === 'file' || message.senderDeviceId === deviceInfo?.deviceId)"> <span class="message-status" :class="{ rejected: (message.attachmentStatus || message.status) === 'rejected' }">{{ messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) }}</span></template></small>
+                <small>{{ formatTime(message.createdAt) }}<template v-if="messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) && (message.kind === 'file' || message.senderDeviceId === deviceInfo?.deviceId)"> <span class="message-status" :class="{ rejected: (message.attachmentStatus || message.status) === 'rejected', 'transfer-error': (message.attachmentStatus || message.status) === 'failed' || (message.kind === 'text' && message.status === 'queued') }">{{ messageStatusText(message.status, message.kind, message.attachmentStatus, message.senderDeviceId === deviceInfo?.deviceId) }}</span></template></small>
               </div>
             </div>
             <div v-if="message.senderDeviceId === deviceInfo?.deviceId" class="avatar message-avatar" :style="avatarStyle(store.profile.nickname, store.profile.avatarData)">{{ store.profile.avatarData ? '' : initials(store.profile.nickname) }}</div>
@@ -3454,8 +3483,8 @@ onBeforeUnmount(() => { composerDisposed = true; drafts.clear(); saveActiveScrol
 .image-transfer-actions { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; flex: 0 0 24px; }
 .image-transfer-details { height: 24px; min-width: 38px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 6px; background: rgba(20, 30, 48, .72); color: #fff; cursor: pointer; font-size: 11px; line-height: 22px; }
 .image-transfer-details:hover { background: rgba(65, 89, 130, .9); }
-.image-transfer-mask :deep(.image-transfer-cancel) { min-width: 54px; height: 24px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 6px; background: #e5484d !important; color: #fff !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .32); font-weight: 600; }
-.image-transfer-mask :deep(.image-transfer-cancel:hover) { background: #f06a6f !important; }
+.image-transfer-mask :deep(.image-transfer-cancel) { min-width: 54px; height: 24px; padding: 0 8px; border: 1px solid rgba(255, 255, 255, .72); border-radius: 6px; background: var(--out-error-bg, #e5484d) !important; color: var(--out-error, #fff) !important; box-shadow: 0 2px 8px rgba(0, 0, 0, .32); font-weight: 600; }
+.image-transfer-mask :deep(.image-transfer-cancel:hover) { background: var(--out-error-hover, #f06a6f) !important; }
 .image-progress-ring { position: relative; --progress: 0%; display: inline-flex; width: 48px; height: 48px; align-items: center; justify-content: center; border-radius: 50%; background: conic-gradient(var(--accent) var(--progress), rgba(255, 255, 255, .28) var(--progress)); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); }
 .image-progress-ring::after { content: ''; position: absolute; width: 38px; height: 38px; border-radius: 50%; background: rgba(13, 20, 34, .9); }
 .image-progress-ring strong { position: relative; z-index: 1; font-size: 12px; font-weight: 700; }
@@ -3750,5 +3779,128 @@ onBeforeUnmount(() => { composerDisposed = true; drafts.clear(); saveActiveScrol
 .chat-app.theme-dark .contact-context-menu,
 .chat-app.theme-dark .delete-confirm-popover {
   box-shadow: 0 16px 38px rgba(0, 0, 0, .42);
+}
+
+// Keep contrast local to the light outgoing surface, including terminal transfer summaries.
+.chat-app:not(.theme-dark) .message-line.mine .message-bubble {
+  --out-secondary: #f5f9ff;
+  --out-action: var(--message-outgoing-text);
+  --out-action-hover: #17419e;
+  --out-track: #071f52;
+  --out-progress: #fff;
+  --out-status: #193f98;
+  --out-divider: rgba(255, 255, 255, .36);
+  --out-error: #941e30;
+  --out-error-bg: #ffe9ec;
+  --out-error-hover: #ffd6dc;
+
+  .message-quote, .image-pending-placeholder {
+    color: var(--out-secondary);
+    background: var(--out-status);
+  }
+  .message-footer small {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    color: var(--out-secondary);
+    font-size: 12px;
+    opacity: 1;
+  }
+  .message-status {
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 1px 8px;
+    line-height: 18px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--out-status);
+  }
+  .attachment-meta, .attachment-percent, .transfer-percent {
+    color: var(--message-outgoing-text);
+  }
+  .attachment-percent, .transfer-percent {
+    font-weight: 700;
+  }
+  .attachment-meta { gap: 3px; height: auto; }
+  .attachment-percent { width: auto; }
+  .attachment-pending span { text-shadow: none; }
+  .transfer-progress, .image-transfer-terminal, .attachment-complete-actions {
+    border-top-color: var(--out-divider);
+  }
+  .transfer-progress, .transfer-progress-head, .transfer-progress-foot {
+    height: auto;
+    opacity: 1;
+  }
+  .transfer-progress-head, .transfer-progress-foot, .image-transfer-terminal-head, .image-transfer-terminal-meta {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: normal;
+  }
+  .transfer-progress-speed, .transfer-progress-foot span, .image-transfer-terminal-head > span {
+    overflow: visible;
+    white-space: normal;
+  }
+  .transfer-progress-speed { flex: 0 1 auto; }
+  .transfer-progress-actions, .attachment-pending-actions {
+    min-width: 0;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    margin-left: auto;
+  }
+  .transfer-progress-foot, .transfer-progress-speed, .image-transfer-terminal-meta {
+    color: var(--out-secondary);
+  }
+  .transfer-progress.is-terminal .transfer-progress-speed,
+  .transfer-progress.is-paused .transfer-progress-speed,
+  .image-transfer-terminal-head, .image-transfer-status {
+    color: var(--message-outgoing-text);
+    font-weight: 600;
+  }
+  .transfer-progress-track { background: var(--out-track); }
+  .transfer-progress-track i { background: var(--out-progress); }
+  .image-progress-ring {
+    background: conic-gradient(var(--out-progress) var(--progress), var(--out-track) var(--progress));
+  }
+  .image-progress-ring::after { background: var(--out-track); }
+  .image-transfer-mask { background: rgba(7, 22, 49, .7); }
+
+  button {
+    font-size: 12px;
+    color: var(--out-action);
+    opacity: 1;
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+  }
+  .message-copy, .message-expand, .attachment-link, .transfer-details-button,
+  .attachment-transfer-details-action button, .image-transfer-details {
+    &:hover, &:focus-visible {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+  .message-copy, .attachment-link { &:hover, &:focus-visible { background: transparent; } }
+  .attachment-complete-actions button:not(.attachment-link):hover { background: var(--out-action-hover); }
+  .image-transfer-details, .arco-btn {
+    background: var(--out-status);
+    &:hover { background: var(--out-track); }
+    &:disabled { background: transparent; border: 1px dashed currentColor; }
+  }
+  .message-status.rejected, .message-status.transfer-error,
+  .transfer-progress.is-terminal .transfer-error, .image-transfer-terminal-head .transfer-error,
+  .arco-btn-status-danger {
+    color: var(--out-error);
+    background: var(--out-error-bg);
+    font-weight: 600;
+  }
+  .transfer-progress-speed.transfer-error, .image-transfer-terminal-head .transfer-error {
+    border-radius: 5px;
+    padding: 1px 6px;
+  }
+  .arco-btn-status-danger:hover { background: var(--out-error-hover); }
 }
 </style>
