@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -189,6 +190,19 @@ func (s *UpdateService) InstallUpdate() error {
 	if err := update.Install(path, m.Version, busy); err != nil {
 		return err
 	}
-	s.app.Quit()
+	if runtime.GOOS == "windows" {
+		// Release the WebView binding without waiting inside it for the UI
+		// thread to tear down the same WebView. NSIS waits for us to exit.
+		s.mu.Lock()
+		s.path = ""
+		s.mu.Unlock()
+		// Transfers may have started while Windows was asking for elevation.
+		if busy() {
+			return errors.New("安装向导已启动。请等待传输或迁移结束，从系统托盘退出飞秋Pro，再继续安装")
+		}
+		application.InvokeAsync(s.app.Quit)
+	} else {
+		s.app.Quit()
+	}
 	return nil
 }

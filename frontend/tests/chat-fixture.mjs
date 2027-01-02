@@ -32,6 +32,12 @@ const replies = {
 export const ChatService = new Proxy({}, {
   get(_, name) {
     return async (...args) => {
+      if (name === 'CheckForUpdates') return { available: true, version: '1.0.0', size: 1024, notes: '更新测试' }
+      if (name === 'InstallUpdate') {
+        window.actions.push([name])
+        if (window.cancelElevation) throw new Error('已取消授权')
+        return
+      }
       if (name === 'ListPeers' && window.twoPeers) return [...replies.ListPeers, {nickname:'second',deviceId:'other',relation:'friend',online:true}]
       if (name === 'EnsureConversation') return 'conv-' + args[0]
       if (name === 'ListMessages' && args[0] === 'conv-other') return []

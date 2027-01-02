@@ -13,7 +13,8 @@
       <a-progress :percent="Math.min(1, downloaded / info.size)" />
       <div>{{ size(downloaded) }} / {{ size(info.size) }}</div>
     </template>
-    <div v-if="ready">已验证更新签名和安装包。安装时将退出飞秋，请先保存未发送的内容。</div>
+    <div v-if="installing && !isMac">请确认 Windows 授权提示。安装向导将等待飞秋退出后再替换程序。</div>
+    <div v-else-if="ready">已验证更新签名和安装包。安装时将退出飞秋，请先保存未发送的内容。</div>
     <div v-if="warning" class="update-warning" role="alert">{{ warning }}</div>
     <div class="update-actions">
       <a-button v-if="downloading" @click="cancel">取消下载</a-button>
@@ -35,7 +36,7 @@ import { Message } from '@arco-design/web-vue'
 import { Events } from '@wailsio/runtime'
 import { UpdateService } from '/#/flyqpro/internal/service'
 
-defineProps<{ current: string; isMac: boolean; showControls: boolean }>()
+const props = defineProps<{ current: string; isMac: boolean; showControls: boolean }>()
 const info = ref({version:'', notes:'', size:0})
 const auto = ref(true)
 const visible = ref(false)
@@ -98,9 +99,14 @@ async function install() {
   if (busy.value) return
   installing.value = true
   warning.value = ''
-  try { await UpdateService.InstallUpdate() }
-  catch (e) { warning.value = explain(e) }
-  finally { installing.value = false }
+  try {
+    await UpdateService.InstallUpdate()
+    // Windows queues shutdown. Keep the button locked until the app exits.
+    if (props.isMac) installing.value = false
+  } catch (e) {
+    installing.value = false
+    warning.value = explain(e)
+  }
 }
 onMounted(() => {
   if (!/Mac|Win/i.test(navigator.platform)) return

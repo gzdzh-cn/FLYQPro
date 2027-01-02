@@ -96,6 +96,8 @@ OutFile "..\..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the i
 InstallDir "$PROGRAMFILES64\FlyQPro"
 ShowInstDetails show # This will always show the installation details.
 
+!include "replace.nsh"
+
 Function .onInit
    !insertmacro wails.checkArchitecture
 FunctionEnd
@@ -107,11 +109,10 @@ Section
 
     SetOutPath $INSTDIR
 
-    # Remove the executable name used by older installers while preserving the
-    # English installation directory.
-    Delete "$INSTDIR\FlyQPro.exe"
+    Call InstallExecutable
 
-    !insertmacro wails.files
+    # Only remove the legacy name after a successful replacement.
+    Delete "$INSTDIR\FlyQPro.exe"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
