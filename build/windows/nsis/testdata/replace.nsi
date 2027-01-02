@@ -10,7 +10,7 @@ RequestExecutionLevel user
 !define SUPPORTS_ARM64
 !define ARG_WAILS_AMD64_BINARY "replace.nsi"
 !define ARG_WAILS_ARM64_BINARY "replace.nsi"
-!include "../replace.nsh"
+!include "..\replace.nsh"
 
 Section
     ReadEnvStr $INSTDIR "FLYQ_TEST_DIR"

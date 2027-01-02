@@ -26,7 +26,8 @@ func TestWindowsReplacement(t *testing.T) {
 	mutex := fmt.Sprintf("FlyQTest-%d", os.Getpid())
 	output := filepath.Join(root, "replacement-test.exe")
 	// The fixture itself is the payload. Never run the installed file.
-	cmd := exec.Command(compiler, "/V2", "/DFLYQ_MUTEX="+mutex, "/DOUTPUT="+output, "testdata/replace.nsi")
+	cmd := exec.Command(compiler, "/V2", "/DFLYQ_MUTEX="+mutex, "/DOUTPUT="+output, "replace.nsi")
+	cmd.Dir = "testdata"
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
